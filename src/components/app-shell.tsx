@@ -13,9 +13,11 @@ import {
   CircleHelp,
   ShieldCheck,
   AlertTriangle,
+  LogOut,
 } from "lucide-react";
 import { useLearning } from "./learning-provider";
 import { SettingsDialog } from "./settings-dialog";
+import type { AccountUser } from "./account-session";
 
 const nav = [
   { href: "/", label: "Tổng quan" },
@@ -24,7 +26,13 @@ const nav = [
   { href: "/library", label: "Thư viện đề" },
   { href: "/plan", label: "Lộ trình" },
 ];
-export function AppShell({ children }: { children: ReactNode }) {
+export function AppShell({ children, account, googleEnabled, onSignOut, signingOut }: {
+  children: ReactNode;
+  account: AccountUser;
+  googleEnabled: boolean;
+  onSignOut: () => Promise<void>;
+  signingOut: boolean;
+}) {
   const pathname = usePathname();
   const { state, ready, storageError } = useLearning();
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -95,6 +103,18 @@ export function AppShell({ children }: { children: ReactNode }) {
               aria-label="Mở điều hướng"
             >
               {mobileOpen ? <X size={22} /> : <Menu size={22} />}
+            </button>
+            <button
+              className="icon-button"
+              aria-label="Đăng xuất"
+              title="Đăng xuất"
+              disabled={signingOut}
+              onClick={() => {
+                if (storageError && !window.confirm("Có thay đổi chưa lưu. Hãy hủy và xuất bản sao nếu cần giữ. Bạn vẫn muốn đăng xuất?")) return;
+                void onSignOut();
+              }}
+            >
+              <LogOut size={18} />
             </button>
           </div>
         </div>
@@ -181,6 +201,8 @@ export function AppShell({ children }: { children: ReactNode }) {
       <SettingsDialog
         open={settingsOpen}
         onClose={() => setSettingsOpen(false)}
+        account={account}
+        googleEnabled={googleEnabled}
       />
     </>
   );

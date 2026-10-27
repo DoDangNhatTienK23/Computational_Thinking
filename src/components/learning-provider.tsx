@@ -13,6 +13,8 @@ import { createSeed } from "@/data/seed";
 import {
   BrowserLearningRepository,
   STORAGE_KEY,
+  accountStorageKey,
+  importLegacyLearningData,
 } from "@/repositories/learning-repository";
 import { stateSchema, type LearningState, type Draft } from "@/domain/models";
 import type { LearningAction } from "@/domain/learning";
@@ -27,23 +29,36 @@ interface LearningContextValue {
   updateDraft: (patch: Partial<Pick<Draft, "essay">>) => void;
   reset: () => boolean;
   importData: (text: string) => void;
+  legacyAvailable: boolean;
+  importLegacy: () => void;
 }
 const LearningContext = createContext<LearningContextValue | null>(null);
-export function LearningProvider({ children }: { children: ReactNode }) {
-  const [state, setState] = useState<LearningState>(() => createSeed());
+export function LearningProvider({ children, userId, userName }: {
+  children: ReactNode;
+  userId: string;
+  userName: string;
+}) {
+  const storageKey = accountStorageKey(userId);
+  const initial = useCallback(() => {
+    const seed = createSeed();
+    return { ...seed, profile: { ...seed.profile, name: userName.slice(0, 60) || "Bạn" } };
+  }, [userName]);
+  const [state, setState] = useState<LearningState>(initial);
   const [ready, setReady] = useState(false);
   const [storageError, setStorageError] = useState<string | null>(null);
   const repository = useRef<LearningRepository | null>(null);
   const current = useRef(state);
   const corrupt = useRef(false);
+  const [legacyAvailable, setLegacyAvailable] = useState(false);
   useEffect(() => {
     try {
-      repository.current = new BrowserLearningRepository(window.localStorage);
+      repository.current = new BrowserLearningRepository(window.localStorage, storageKey);
       const saved = repository.current.load();
       if (saved) {
         current.current = saved;
         setState(saved);
       }
+      setLegacyAvailable(window.localStorage.getItem(STORAGE_KEY) !== null);
     } catch {
       corrupt.current = true;
       setStorageError(
@@ -52,9 +67,13 @@ export function LearningProvider({ children }: { children: ReactNode }) {
     }
     setReady(true);
     const sync = (event: StorageEvent) => {
-      if (event.key !== STORAGE_KEY) return;
+      if (event.key === STORAGE_KEY) {
+        setLegacyAvailable(event.newValue !== null);
+        return;
+      }
+      if (event.key !== storageKey && event.key !== null) return;
       try {
-        const incoming = repository.current?.load() ?? createSeed();
+        const incoming = repository.current?.load() ?? initial();
         current.current = incoming;
         setState(incoming);
         corrupt.current = false;
@@ -68,7 +87,7 @@ export function LearningProvider({ children }: { children: ReactNode }) {
     };
     window.addEventListener("storage", sync);
     return () => window.removeEventListener("storage", sync);
-  }, []);
+  }, [storageKey, initial]);
   const dispatch = useCallback(
     (action: LearningAction) => {
       const result = applyAndPersist(
@@ -101,10 +120,10 @@ export function LearningProvider({ children }: { children: ReactNode }) {
     [dispatch],
   );
   const reset = useCallback(() => {
-    const fresh = createSeed();
+    const fresh = initial();
     try {
       if (!repository.current)
-        repository.current = new BrowserLearningRepository(window.localStorage);
+        repository.current = new BrowserLearningRepository(window.localStorage, storageKey);
       repository.current.save(fresh);
       corrupt.current = false;
       current.current = fresh;
@@ -117,16 +136,25 @@ export function LearningProvider({ children }: { children: ReactNode }) {
       );
       return false;
     }
-  }, []);
+  }, [storageKey, initial]);
   const importData = useCallback((text: string) => {
     const restored = stateSchema.parse(JSON.parse(text));
     if (!repository.current)
-      repository.current = new BrowserLearningRepository(window.localStorage);
+      repository.current = new BrowserLearningRepository(window.localStorage, storageKey);
     repository.current.save(restored);
     corrupt.current = false;
     current.current = restored;
     setState(restored);
     setStorageError(null);
+  }, [storageKey]);
+  const importLegacy = useCallback(() => {
+    if (!repository.current) throw new Error("Storage unavailable");
+    const restored = importLegacyLearningData(window.localStorage, repository.current);
+    current.current = restored;
+    setState(restored);
+    corrupt.current = false;
+    setStorageError(null);
+    setLegacyAvailable(false);
   }, []);
   return (
     <LearningContext.Provider
@@ -138,6 +166,8 @@ export function LearningProvider({ children }: { children: ReactNode }) {
         updateDraft,
         reset,
         importData,
+        legacyAvailable,
+        importLegacy,
       }}
     >
       {children}

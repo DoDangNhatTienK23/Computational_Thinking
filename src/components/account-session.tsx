@@ -1,0 +1,53 @@
+"use client";
+
+import { useEffect, useState, type ReactNode } from "react";
+import { authClient } from "@/auth/client";
+import { LearningProvider } from "./learning-provider";
+import { AppShell } from "./app-shell";
+
+export interface AccountUser { id: string; name: string; email: string }
+
+export function AccountSession({ user, googleEnabled, children }: {
+  user: AccountUser;
+  googleEnabled: boolean;
+  children: ReactNode;
+}) {
+  const { data, isPending, error } = authClient.useSession();
+  const [signingOut, setSigningOut] = useState(false);
+  const [signOutError, setSignOutError] = useState("");
+  useEffect(() => {
+    if (!isPending && !error && (!data || data.user.id !== user.id))
+      window.location.replace(data ? "/" : "/sign-in");
+  }, [data, isPending, error, user.id]);
+
+  async function signOut() {
+    setSigningOut(true);
+    setSignOutError("");
+    try {
+      const result = await authClient.signOut();
+      if (result.error) throw new Error("Sign out failed");
+      window.location.replace("/sign-in");
+    } catch {
+      setSigningOut(false);
+      setSignOutError("Chưa đăng xuất được. Hãy kiểm tra kết nối và thử lại.");
+    }
+  }
+
+  const sessionReady = !isPending && !error && data?.user.id === user.id;
+  return (
+    <>
+      {!sessionReady && <main className="container loading-screen" role={error ? "alert" : "status"}>
+        {error ? "Chưa kiểm tra được phiên đăng nhập. Đang chờ kết nối để thử lại…" : "Đang kiểm tra đăng nhập…"}
+      </main>}
+      {/* Keep unsaved edits mounted while a temporary session check fails. */}
+      <div hidden={!sessionReady} inert={!sessionReady}>
+        <LearningProvider key={user.id} userId={user.id} userName={user.name}>
+          {signOutError && <p className="storage-alert" role="alert">{signOutError}</p>}
+          <AppShell account={user} googleEnabled={googleEnabled} onSignOut={signOut} signingOut={signingOut}>
+            {children}
+          </AppShell>
+        </LearningProvider>
+      </div>
+    </>
+  );
+}

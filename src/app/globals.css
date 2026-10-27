@@ -1,5 +1,66 @@
-@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap");
 @import "tailwindcss";
+
+.auth-page {
+  min-height: 100dvh;
+  display: grid;
+  grid-template-columns: minmax(320px, 0.9fr) minmax(420px, 1.1fr);
+}
+.auth-story {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: clamp(28px, 5vw, 80px);
+  background: #064e3b;
+  color: #eaf8f1;
+}
+.auth-story .auth-brand {
+  color: #fff;
+  justify-content: flex-start;
+}
+.auth-story-copy { margin: 80px 0; max-width: 430px; }
+.auth-story-copy .auth-quote {
+  margin: 28px 0;
+  font-family: "Newsreader", Georgia, serif;
+  font-size: clamp(42px, 4.5vw, 76px);
+  line-height: 1.1;
+}
+.auth-story-copy > p:last-child { max-width: 32ch; font-size: 17px; }
+.auth-story-footer { font-size: 13px; }
+.auth-content {
+  display: grid;
+  place-items: center;
+  padding: 48px 32px;
+  background: #fff;
+}
+.auth-form-panel { width: 100%; max-width: 410px; }
+.auth-form-panel h1 { font-size: clamp(28px, 3vw, 36px); }
+.auth-intro { margin: 16px 0 28px; }
+.auth-google, .auth-submit { width: 100%; }
+.auth-divider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 24px 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+.auth-divider::before, .auth-divider::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--border);
+}
+.auth-field { margin-top: 18px; }
+.auth-submit, .auth-error { margin-top: 24px; }
+.auth-switch { margin: 22px 0 12px; }
+@media (max-width: 760px) {
+  .auth-page { display: block; }
+  .auth-story { padding: 24px; }
+  .auth-story-copy { margin: 28px 0 0; }
+  .auth-story-copy .auth-quote { font-size: 38px; margin: 12px 0; }
+  .auth-story-copy > svg, .auth-story-copy > p:last-child, .auth-story-footer { display: none; }
+  .auth-content { padding: 32px 24px 48px; }
+}
 
 @theme inline {
   --color-forest: #064e3b;

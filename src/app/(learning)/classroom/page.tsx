@@ -43,7 +43,7 @@ export default function ClassroomPage() {
           </p>
           <span className="classroom-status">
             <LockKeyhole size={14} />
-            Chưa có tài khoản, phân quyền hoặc học viên thật
+            Chưa có phân quyền giáo viên hoặc học viên trong lớp thật
           </span>
         </div>
         <div className="classroom-assignment">

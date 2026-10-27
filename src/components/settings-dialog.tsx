@@ -11,18 +11,36 @@ import {
 } from "lucide-react";
 import { useLearning } from "./learning-provider";
 import { Modal, Button, Badge } from "./ui";
+import { authClient } from "@/auth/client";
+import type { AccountUser } from "./account-session";
 
 export function SettingsDialog({
   open,
   onClose,
+  account,
+  googleEnabled,
 }: {
   open: boolean;
   onClose: () => void;
+  account: AccountUser;
+  googleEnabled: boolean;
 }) {
-  const { state, dispatch, reset, importData } = useLearning();
+  const { state, dispatch, reset, importData, legacyAvailable, importLegacy } = useLearning();
   const [message, setMessage] = useState("");
   const [confirmReset, setConfirmReset] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
+  const [linking, setLinking] = useState(false);
+  async function linkGoogle() {
+    setLinking(true);
+    setMessage("");
+    try {
+      const result = await authClient.linkSocial({ provider: "google", callbackURL: "/" });
+      if (result.error) throw new Error("Google linking failed");
+    } catch {
+      setMessage("Chưa liên kết được Google. Hãy dùng Google có cùng email và thử lại.");
+      setLinking(false);
+    }
+  }
   function exportData() {
     const url = URL.createObjectURL(
       new Blob([JSON.stringify(state, null, 2)], { type: "application/json" }),
@@ -41,9 +59,27 @@ export function SettingsDialog({
           <HardDrive size={12} /> Lưu trên thiết bị này
         </Badge>
         <p className="muted mt-3">
-          Bản POC chưa có tài khoản hoặc đồng bộ đám mây. Hãy xuất bản sao trước
-          khi đổi trình duyệt hoặc xóa dữ liệu web.
+          Đã đăng nhập: {account.email}. Bài viết và bài luyện được lưu riêng
+          cho tài khoản trên trình duyệt này, chưa đồng bộ giữa các thiết bị.
+          Hãy xuất bản sao trước khi đổi trình duyệt hoặc xóa dữ liệu web.
         </p>
+        {googleEnabled && <Button variant="secondary" className="mt-3" disabled={linking} onClick={linkGoogle}>
+          {linking ? "Đang liên kết…" : "Liên kết tài khoản Google"}
+        </Button>}
+        {legacyAvailable && <div className="notice mt-4">
+          <div>
+            <p>Tìm thấy dữ liệu từ trước khi có tài khoản. Chỉ nhập nếu đây là dữ liệu của bạn. Thao tác sẽ thay thế dữ liệu học tập hiện tại của tài khoản trên thiết bị này.</p>
+            <Button variant="secondary" className="mt-3" onClick={() => {
+              if (!window.confirm("Bạn xác nhận dữ liệu cũ là của mình và muốn thay thế dữ liệu học tập hiện tại?")) return;
+              try {
+                importLegacy();
+                setMessage("Đã chuyển dữ liệu cũ vào tài khoản trên thiết bị này.");
+              } catch {
+                setMessage("Chưa chuyển được dữ liệu. Hãy xuất bản sao và thử lại.");
+              }
+            }}>Nhập dữ liệu cũ của tôi</Button>
+          </div>
+        </div>}
       </div>
       <form
         onSubmit={(e) => {
@@ -158,8 +194,8 @@ export function SettingsDialog({
           <h3>Đặt lại bản demo</h3>
         </div>
         <p className="muted mt-2">
-          Xóa bài viết, bài luyện và cài đặt trên trình duyệt này; đưa về dữ
-          liệu mẫu ban đầu.
+          Xóa dữ liệu học tập của tài khoản trên trình duyệt này và đưa về dữ
+          liệu mẫu. Tài khoản đăng nhập vẫn được giữ.
         </p>
         {confirmReset ? (
           <div className="mt-4">

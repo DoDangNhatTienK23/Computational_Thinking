@@ -3,12 +3,17 @@ import { z } from "zod";
 import { getPrompt } from "@/data/prompts";
 import { basicEvaluator } from "@/services/evaluator";
 import { countWords } from "@/domain/models";
+import { getAuth } from "@/auth/server";
 
 const input = z.object({
   essay: z.string().trim().min(1).max(40000),
   promptId: z.string().max(80),
 });
 export async function POST(request: Request) {
+  const session = await getAuth().api.getSession({ headers: request.headers });
+  if (!session) return NextResponse.json({ error: "Vui lòng đăng nhập để nộp bài." }, {
+    status: 401, headers: { "Cache-Control": "no-store" },
+  });
   if (Number(request.headers.get("content-length") ?? 0) > 180000)
     return NextResponse.json({ error: "Nội dung quá dài." }, { status: 413 });
   try {
