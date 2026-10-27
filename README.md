@@ -11,7 +11,7 @@ database. Kiểm tra tự động không chấm band; các điểm band có sẵ
 Yêu cầu Node.js >= 20.9 và npm.
 
 ```sh
-npm ci
+npm install
 npm run dev
 ```
 
