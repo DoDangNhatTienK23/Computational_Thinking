@@ -1,243 +1,186 @@
 "use client";
 
-import { useRef, useState } from "react";
-import {
-  Download,
-  Upload,
-  Check,
-  AlertCircle,
-  Trash2,
-  HardDrive,
-} from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Download, Upload, Check, AlertCircle, Trash2, HardDrive } from "lucide-react";
 import { useLearning } from "./learning-provider";
+import { useLocale } from "./locale";
 import { Modal, Button, Badge } from "./ui";
 import { authClient } from "@/auth/client";
+import { stateSchema } from "@/domain/models";
 import type { AccountUser } from "./account-session";
 
-export function SettingsDialog({
-  open,
-  onClose,
-  account,
-  googleEnabled,
-}: {
+export function SettingsDialog({ open, onClose, account, googleEnabled, googleNotice }: {
   open: boolean;
   onClose: () => void;
   account: AccountUser;
   googleEnabled: boolean;
+  googleNotice?: string;
 }) {
   const { state, dispatch, reset, importData, legacyAvailable, importLegacy } = useLearning();
+  const { t } = useLocale();
   const [message, setMessage] = useState("");
   const [confirmReset, setConfirmReset] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const [linking, setLinking] = useState(false);
+  const [googleLinked, setGoogleLinked] = useState(false);
+  useEffect(() => {
+    if (!open || !googleEnabled) return;
+    let cancelled = false;
+    void authClient.listAccounts().then((result) => {
+      if (!cancelled && result.data) setGoogleLinked(result.data.some((item) => item.providerId === "google"));
+    }).catch(() => { /* Linking remains available when account status cannot be loaded. */ });
+    return () => { cancelled = true; };
+  }, [open, googleEnabled]);
+
   async function linkGoogle() {
     setLinking(true);
     setMessage("");
     try {
-      const result = await authClient.linkSocial({ provider: "google", callbackURL: "/" });
+      const result = await authClient.linkSocial({ provider: "google", callbackURL: "/?google=linked", errorCallbackURL: "/?google=link-error" });
       if (result.error) throw new Error("Google linking failed");
     } catch {
-      setMessage("Chưa liên kết được Google. Hãy dùng Google có cùng email và thử lại.");
+      setMessage(t("Chưa liên kết được Google. Hãy dùng Google có cùng email và thử lại.", "Could not link Google. Use a Google account with the same email and try again."));
       setLinking(false);
     }
   }
+
   function exportData() {
-    const url = URL.createObjectURL(
-      new Blob([JSON.stringify(state, null, 2)], { type: "application/json" }),
-    );
+    const url = URL.createObjectURL(new Blob([JSON.stringify(state, null, 2)], { type: "application/json" }));
     const anchor = document.createElement("a");
     anchor.href = url;
     anchor.download = `bandcraft-backup-${new Date().toISOString().slice(0, 10)}.json`;
     anchor.click();
     URL.revokeObjectURL(url);
-    setMessage("Đã xuất bản sao dữ liệu của phiên trình duyệt này.");
+    setMessage(t("Đã xuất bản sao dữ liệu của trình duyệt này.", "Exported a backup of this browser's learning data."));
   }
+
   return (
-    <Modal open={open} onClose={onClose} title="Góc học tập của bạn">
+    <Modal open={open} onClose={onClose} title={t("Hồ sơ & cài đặt", "Profile & settings")}>
       <div className="settings-section">
-        <Badge tone="green">
-          <HardDrive size={12} /> Lưu trên thiết bị này
-        </Badge>
-        <p className="muted mt-3">
-          Đã đăng nhập: {account.email}. Bài viết và bài luyện được lưu riêng
-          cho tài khoản trên trình duyệt này, chưa đồng bộ giữa các thiết bị.
-          Hãy xuất bản sao trước khi đổi trình duyệt hoặc xóa dữ liệu web.
-        </p>
-        {googleEnabled && <Button variant="secondary" className="mt-3" disabled={linking} onClick={linkGoogle}>
-          {linking ? "Đang liên kết…" : "Liên kết tài khoản Google"}
+        <Badge tone="green"><HardDrive size={12} /> {t("Lưu trên thiết bị này", "Stored on this device")}</Badge>
+        <p className="muted mt-3">{t(
+          "Bài viết và bài luyện được lưu riêng cho tài khoản trên trình duyệt này, chưa đồng bộ giữa thiết bị. Hãy xuất bản sao trước khi đổi trình duyệt hoặc xóa dữ liệu web.",
+          "Essays and practice are stored for your account in this browser, without device sync. Export a backup before switching browsers or clearing website data.",
+        )}</p>
+        {googleEnabled && <Button variant="secondary" className="mt-3" disabled={linking || googleLinked} onClick={linkGoogle}>
+          {googleLinked ? t("Google đã liên kết", "Google linked") : linking ? t("Đang liên kết…", "Linking…") : t("Liên kết tài khoản Google", "Link Google account")}
         </Button>}
-        {legacyAvailable && <div className="notice mt-4">
-          <div>
-            <p>Tìm thấy dữ liệu từ trước khi có tài khoản. Chỉ nhập nếu đây là dữ liệu của bạn. Thao tác sẽ thay thế dữ liệu học tập hiện tại của tài khoản trên thiết bị này.</p>
-            <Button variant="secondary" className="mt-3" onClick={() => {
-              if (!window.confirm("Bạn xác nhận dữ liệu cũ là của mình và muốn thay thế dữ liệu học tập hiện tại?")) return;
-              try {
-                importLegacy();
-                setMessage("Đã chuyển dữ liệu cũ vào tài khoản trên thiết bị này.");
-              } catch {
-                setMessage("Chưa chuyển được dữ liệu. Hãy xuất bản sao và thử lại.");
-              }
-            }}>Nhập dữ liệu cũ của tôi</Button>
-          </div>
-        </div>}
+        {googleNotice && <p className="notice mt-3" role="status">{googleNotice}</p>}
+        {legacyAvailable && <div className="notice mt-4"><div>
+          <p>{t("Tìm thấy dữ liệu trước khi có tài khoản. Chỉ nhập nếu đây là dữ liệu của bạn. Thao tác sẽ thay thế dữ liệu học tập hiện tại trên thiết bị này.", "Found learning data from before sign-in was introduced. Import only if it belongs to you. This replaces your current learning data on this device.")}</p>
+          <Button variant="secondary" className="mt-3" onClick={() => {
+            if (!window.confirm(t("Bạn xác nhận dữ liệu cũ là của mình và muốn thay thế dữ liệu học tập hiện tại?", "Do you own the old data and want to replace your current learning data?"))) return;
+            try {
+              importLegacy();
+              setMessage(t("Đã chuyển dữ liệu cũ vào tài khoản trên thiết bị này.", "Imported the old data into your account on this device."));
+            } catch {
+              setMessage(t("Chưa chuyển được dữ liệu. Hãy xuất bản sao và thử lại.", "Could not import the data. Export a backup and try again."));
+            }
+          }}>{t("Nhập dữ liệu cũ của tôi", "Import my old data")}</Button>
+        </div></div>}
       </div>
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          const data = new FormData(e.currentTarget);
-          const saved = dispatch({
-            type: "profile/update",
-            profile: {
-              name: String(data.get("name")).trim() || "Bạn",
-              targetBand: Number(data.get("target")),
-              examDate: String(data.get("examDate")),
-            },
-          });
-          setMessage(
-            saved
-              ? "Đã lưu mục tiêu học tập."
-              : "Mục tiêu đang giữ trong tab này. Hãy xuất bản sao vì thiết bị chưa lưu được.",
-          );
-        }}
-        key={
-          state.profile.name + state.profile.targetBand + state.profile.examDate
+      <form key={JSON.stringify(state.profile)} onSubmit={(event) => {
+        event.preventDefault();
+        const data = new FormData(event.currentTarget);
+        const name = String(data.get("name")).trim();
+        if (!name) {
+          setMessage(t("Tên hiển thị không được để trống.", "Display name cannot be blank."));
+          return;
         }
-      >
-        <label className="field-label" htmlFor="profile-name">
-          Tên hiển thị
-        </label>
-        <input
-          id="profile-name"
-          className="input"
-          name="name"
-          defaultValue={state.profile.name}
-          maxLength={60}
-          required
-        />
+        const profile = stateSchema.shape.profile.safeParse({
+          ...state.profile,
+          name,
+          targetBand: Number(data.get("target")),
+          examDate: String(data.get("examDate")),
+          language: data.get("language") === "en" ? "en" : "vi",
+          privateProfile: data.get("privateProfile") === "on",
+        });
+        if (!profile.success) {
+          setMessage(t("Hồ sơ không hợp lệ. Tên tối đa 60 ký tự, band từ 4.0 đến 9.0 với bước 0.5.", "Invalid profile. Use a name up to 60 characters and a target band from 4.0 to 9.0 in 0.5 steps."));
+          return;
+        }
+        const saved = dispatch({ type: "profile/update", profile: profile.data });
+        const english = data.get("language") === "en";
+        setMessage(saved
+          ? english ? "Profile saved on this device." : "Đã lưu hồ sơ trên thiết bị này."
+          : english ? "Changes are kept in this tab. Export a backup because browser storage is unavailable." : "Thay đổi đang giữ trong tab này. Hãy xuất bản sao vì thiết bị chưa lưu được.");
+      }}>
+        <label className="field-label" htmlFor="profile-email">Email</label>
+        <input id="profile-email" className="input" type="email" value={account.email} readOnly />
+        <label className="field-label mt-4" htmlFor="profile-name">{t("Tên hiển thị", "Display name")}</label>
+        <input id="profile-name" className="input" name="name" defaultValue={state.profile.name} maxLength={60} required />
         <div className="grid grid-cols-2 gap-4 mt-4">
           <div>
-            <label className="field-label" htmlFor="target-band">
-              Band mục tiêu
-            </label>
-            <select
-              id="target-band"
-              name="target"
-              className="input"
-              defaultValue={state.profile.targetBand}
-            >
-              {[5, 5.5, 6, 6.5, 7, 7.5, 8, 8.5, 9].map((b) => (
-                <option key={b} value={b}>
-                  {b.toFixed(1)}
-                </option>
-              ))}
+            <label className="field-label" htmlFor="target-band">{t("Band mục tiêu", "Target band")}</label>
+            <select id="target-band" name="target" className="input" defaultValue={state.profile.targetBand}>
+              {[4, 4.5, 5, 5.5, 6, 6.5, 7, 7.5, 8, 8.5, 9].map((band) => <option key={band} value={band}>{band.toFixed(1)}</option>)}
             </select>
           </div>
           <div>
-            <label className="field-label" htmlFor="exam-date">
-              Ngày thi (tùy chọn)
-            </label>
-            <input
-              id="exam-date"
-              name="examDate"
-              type="date"
-              className="input"
-              defaultValue={state.profile.examDate}
-            />
+            <label className="field-label" htmlFor="exam-date">{t("Ngày thi (tùy chọn)", "Exam date (optional)")}</label>
+            <input id="exam-date" name="examDate" type="date" className="input" defaultValue={state.profile.examDate} />
           </div>
         </div>
-        <Button type="submit" className="mt-5">
-          <Check size={16} /> Lưu mục tiêu
-        </Button>
+        <label className="field-label mt-4" htmlFor="profile-language">{t("Ngôn ngữ giao diện", "Interface language")}</label>
+        <select id="profile-language" name="language" className="input" defaultValue={state.profile.language}>
+          <option value="vi">Tiếng Việt</option><option value="en">English</option>
+        </select>
+        <label className="flex items-start gap-2 mt-4">
+          <input type="checkbox" name="privateProfile" defaultChecked={state.profile.privateProfile} aria-describedby="profile-privacy" />
+          <span>{t("Ẩn danh tính trên thanh điều hướng", "Hide identity in navigation")}</span>
+        </label>
+        <p id="profile-privacy" className="muted text-sm mt-2">{t("Bật mặc định: ẩn tên và chữ viết tắt trên thanh điều hướng khi dùng chung màn hình. Cài đặt này chỉ áp dụng trên trình duyệt này; không tạo hồ sơ công khai hay chia sẻ bài viết.", "On by default: hides your name and initials in navigation when sharing your screen. This browser-only setting does not publish a profile or share essays.")}</p>
+        <Button type="submit" className="mt-5"><Check size={16} /> {t("Lưu hồ sơ", "Save profile")}</Button>
       </form>
       <div className="settings-section">
-        <h3>Dữ liệu học tập</h3>
-        <p className="muted mt-2 mb-4">
-          Bản sao gồm nháp, bài nộp, bài luyện và mục tiêu. Nhập bản sao sẽ thay
-          thế dữ liệu hiện tại.
-        </p>
+        <h3>{t("Dữ liệu học tập", "Learning data")}</h3>
+        <p className="muted mt-2 mb-4">{t("Bản sao gồm nháp, bài nộp, bài luyện và mục tiêu. Nhập bản sao sẽ thay thế dữ liệu hiện tại.", "Backups include drafts, submissions, practice and goals. Importing replaces your current learning data.")}</p>
         <div className="flex flex-wrap gap-2">
-          <Button variant="secondary" onClick={exportData}>
-            <Download size={16} /> Xuất bản sao
-          </Button>
-          <Button variant="secondary" onClick={() => fileRef.current?.click()}>
-            <Upload size={16} /> Nhập bản sao
-          </Button>
+          <Button variant="secondary" onClick={exportData}><Download size={16} /> {t("Xuất bản sao", "Export backup")}</Button>
+          <Button variant="secondary" onClick={() => fileRef.current?.click()}><Upload size={16} /> {t("Nhập bản sao", "Import backup")}</Button>
         </div>
-        <input
-          ref={fileRef}
-          className="sr-only"
-          aria-label="Nhập dữ liệu JSON"
-          type="file"
-          accept=".json,application/json"
-          onChange={async (e) => {
-            const f = e.target.files?.[0];
-            if (!f) return;
-            if (f.size > 10000000) {
-              setMessage("Tệp vượt giới hạn 10 MB.");
-              return;
-            }
-            try {
-              importData(await f.text());
-              setMessage("Đã khôi phục dữ liệu từ bản sao.");
-            } catch {
-              setMessage(
-                "Không thể nhập: định dạng hoặc phiên bản dữ liệu không hợp lệ. Dữ liệu hiện tại vẫn được giữ.",
-              );
-            }
-            e.target.value = "";
-          }}
-        />
+        <input ref={fileRef} className="sr-only" aria-label={t("Nhập dữ liệu JSON", "Import JSON data")} type="file" accept=".json,application/json" onChange={async (event) => {
+          const file = event.target.files?.[0];
+          if (!file) return;
+          if (file.size > 10000000) {
+            setMessage(t("Tệp vượt giới hạn 10 MB.", "File exceeds the 10 MB limit."));
+            event.target.value = "";
+            return;
+          }
+          if (!window.confirm(t("Nhập bản sao sẽ thay thế dữ liệu học tập hiện tại. Tiếp tục?", "Importing this backup will replace your current learning data. Continue?"))) {
+            event.target.value = "";
+            return;
+          }
+          try {
+            importData(await file.text());
+            setMessage(t("Đã khôi phục dữ liệu từ bản sao.", "Restored learning data from the backup."));
+          } catch {
+            setMessage(t("Không thể nhập: định dạng hoặc phiên bản không hợp lệ. Dữ liệu hiện tại vẫn được giữ.", "Import failed: invalid format or version. Your current data has been kept."));
+          }
+          event.target.value = "";
+        }} />
       </div>
       <div className="danger-zone">
-        <div className="flex items-center gap-2">
-          <Trash2 size={16} />
-          <h3>Đặt lại bản demo</h3>
-        </div>
-        <p className="muted mt-2">
-          Xóa dữ liệu học tập của tài khoản trên trình duyệt này và đưa về dữ
-          liệu mẫu. Tài khoản đăng nhập vẫn được giữ.
-        </p>
-        {confirmReset ? (
-          <div className="mt-4">
-            <p className="text-sm mb-3 font-semibold">
-              Dữ liệu cá nhân sẽ bị xóa. Bạn đã xuất bản sao cần giữ?
-            </p>
-            <div className="flex gap-2">
-              <Button
-                variant="danger"
-                onClick={() => {
-                  const success = reset();
-                  setConfirmReset(false);
-                  setMessage(
-                    success
-                      ? "Đã đặt lại dữ liệu demo."
-                      : "Chưa thể đặt lại dữ liệu. Kiểm tra thông báo lưu trữ.",
-                  );
-                }}
-              >
-                Xóa và đặt lại
-              </Button>
-              <Button variant="ghost" onClick={() => setConfirmReset(false)}>
-                Hủy
-              </Button>
-            </div>
+        <div className="flex items-center gap-2"><Trash2 size={16} /><h3>{t("Đặt lại dữ liệu cục bộ", "Reset local learning data")}</h3></div>
+        <p className="muted mt-2">{t("Xóa dữ liệu học tập trên trình duyệt này và đưa về dữ liệu mẫu. Tài khoản đăng nhập vẫn được giữ.", "Replaces learning data in this browser with sample data. Your sign-in account is kept.")}</p>
+        {confirmReset ? <div className="mt-4">
+          <p className="text-sm mb-3 font-semibold">{t("Dữ liệu cá nhân sẽ bị xóa. Bạn đã xuất bản sao cần giữ?", "Your personal learning data will be removed. Have you exported anything you want to keep?")}</p>
+          <div className="flex gap-2">
+            <Button variant="danger" onClick={() => {
+              const success = reset();
+              setConfirmReset(false);
+              setMessage(success ? t("Đã đặt lại dữ liệu cục bộ.", "Local learning data reset.") : t("Chưa thể đặt lại. Kiểm tra thông báo lưu trữ.", "Could not reset data. Check the storage warning."));
+            }}>{t("Xóa và đặt lại", "Delete and reset")}</Button>
+            <Button variant="ghost" onClick={() => setConfirmReset(false)}>{t("Hủy", "Cancel")}</Button>
           </div>
-        ) : (
-          <Button
-            variant="ghost"
-            className="mt-3 danger-text"
-            onClick={() => setConfirmReset(true)}
-          >
-            Đặt lại dữ liệu
-          </Button>
-        )}
+        </div> : <Button variant="ghost" className="mt-3 danger-text" onClick={() => setConfirmReset(true)}>{t("Đặt lại dữ liệu cục bộ", "Reset local data")}</Button>}
       </div>
-      {message && (
-        <div role="status" className="notice mt-4">
-          <AlertCircle size={17} />
-          <p>{message}</p>
-        </div>
-      )}
+      <div className="settings-section">
+        <h3>{t("Xóa tài khoản", "Delete account")}</h3>
+        <p id="delete-account-status" className="muted mt-2">{t("Chưa khả dụng: máy chủ chưa hỗ trợ quy trình xóa tài khoản an toàn. Đặt lại dữ liệu cục bộ không xóa tài khoản đăng nhập.", "Unavailable: the server does not yet support safe account deletion. Resetting local data does not delete your sign-in account.")}</p>
+        <Button variant="danger" className="mt-3" disabled aria-describedby="delete-account-status">{t("Xóa tài khoản — chưa khả dụng", "Delete account — unavailable")}</Button>
+      </div>
+      {message && <div role="status" className="notice mt-4"><AlertCircle size={17} /><p>{message}</p></div>}
     </Modal>
   );
 }

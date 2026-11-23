@@ -16,7 +16,7 @@ import {
   accountStorageKey,
   importLegacyLearningData,
 } from "@/repositories/learning-repository";
-import { stateSchema, type LearningState, type Draft } from "@/domain/models";
+import { stateSchema, draftsConflict, type LearningState, type Draft } from "@/domain/models";
 import type { LearningAction } from "@/domain/learning";
 import type { LearningRepository } from "@/repositories/learning-repository";
 import { applyAndPersist } from "@/services/learning-state";
@@ -49,6 +49,8 @@ export function LearningProvider({ children, userId, userName }: {
   const repository = useRef<LearningRepository | null>(null);
   const current = useRef(state);
   const corrupt = useRef(false);
+  const conflictDetected = useRef(false);
+  const locallyEditedDraft = useRef<string | null>(null);
   const [legacyAvailable, setLegacyAvailable] = useState(false);
   useEffect(() => {
     try {
@@ -72,8 +74,17 @@ export function LearningProvider({ children, userId, userName }: {
         return;
       }
       if (event.key !== storageKey && event.key !== null) return;
+      if (conflictDetected.current) return;
       try {
         const incoming = repository.current?.load() ?? initial();
+        if (locallyEditedDraft.current === current.current.draft?.id && draftsConflict(current.current.draft, incoming.draft)) {
+          conflictDetected.current = true;
+          corrupt.current = true;
+          setStorageError(current.current.profile.language === "en"
+            ? "Another tab changed this draft. Your text is kept in this tab. Download it or export a backup before reloading to choose the other version."
+            : "Bản nháp đã thay đổi ở tab khác. Nội dung tại tab này đang được giữ. Hãy tải bản nháp hoặc xuất bản sao trước khi tải lại để chọn bản bên kia.");
+          return;
+        }
         current.current = incoming;
         setState(incoming);
         corrupt.current = false;
@@ -111,6 +122,7 @@ export function LearningProvider({ children, userId, userName }: {
   );
   const updateDraft = useCallback(
     (patch: Partial<Pick<Draft, "essay">>) => {
+      locallyEditedDraft.current = current.current.draft?.id ?? null;
       dispatch({
         type: "draft/update",
         patch,
@@ -126,6 +138,7 @@ export function LearningProvider({ children, userId, userName }: {
         repository.current = new BrowserLearningRepository(window.localStorage, storageKey);
       repository.current.save(fresh);
       corrupt.current = false;
+      conflictDetected.current = false;
       current.current = fresh;
       setState(fresh);
       setStorageError(null);
@@ -143,6 +156,7 @@ export function LearningProvider({ children, userId, userName }: {
       repository.current = new BrowserLearningRepository(window.localStorage, storageKey);
     repository.current.save(restored);
     corrupt.current = false;
+    conflictDetected.current = false;
     current.current = restored;
     setState(restored);
     setStorageError(null);
@@ -153,6 +167,7 @@ export function LearningProvider({ children, userId, userName }: {
     current.current = restored;
     setState(restored);
     corrupt.current = false;
+    conflictDetected.current = false;
     setStorageError(null);
     setLegacyAvailable(false);
   }, []);

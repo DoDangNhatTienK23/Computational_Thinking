@@ -1,0 +1,181 @@
+{
+  "capturedAt": "2026-11-23T08:18:37.020Z",
+  "viewport": "1440x1000",
+  "records": [
+    {
+      "id": "01-dashboard",
+      "title": "Tổng quan và biểu đồ mẫu",
+      "branch": "main",
+      "url": "http://127.0.0.1:3100/",
+      "file": "screenshots/01-dashboard.png",
+      "capturedAt": "2026-11-23T08:18:15.624Z"
+    },
+    {
+      "id": "02-library",
+      "title": "Thư viện 9 đề Task 2",
+      "branch": "main",
+      "url": "http://127.0.0.1:3100/library",
+      "file": "screenshots/02-library.png",
+      "capturedAt": "2026-11-23T08:18:17.335Z"
+    },
+    {
+      "id": "03-workspace-empty",
+      "title": "Phòng viết chưa có bản nháp",
+      "branch": "main",
+      "url": "http://127.0.0.1:3100/workspace",
+      "file": "screenshots/03-workspace-empty.png",
+      "capturedAt": "2026-11-23T08:18:18.702Z"
+    },
+    {
+      "id": "04-reports",
+      "title": "Lịch sử bài viết và bộ lọc",
+      "branch": "main",
+      "url": "http://127.0.0.1:3100/reports",
+      "file": "screenshots/04-reports.png",
+      "capturedAt": "2026-11-23T08:18:20.197Z"
+    },
+    {
+      "id": "05-report-demo",
+      "title": "Báo cáo mẫu và dẫn chứng được tô sáng",
+      "branch": "main",
+      "url": "http://127.0.0.1:3100/reports/demo-03",
+      "file": "screenshots/05-report-demo.png",
+      "capturedAt": "2026-11-23T08:18:21.847Z"
+    },
+    {
+      "id": "06-practice",
+      "title": "Bài luyện gắn với nhận xét",
+      "branch": "main",
+      "url": "http://127.0.0.1:3100/practice?submission=demo-03&finding=demo-argument",
+      "file": "screenshots/06-practice.png",
+      "capturedAt": "2026-11-23T08:18:23.333Z"
+    },
+    {
+      "id": "07-plan",
+      "title": "Lộ trình chu kỳ 4 bước",
+      "branch": "main",
+      "url": "http://127.0.0.1:3100/plan",
+      "file": "screenshots/07-plan.png",
+      "capturedAt": "2026-11-23T08:18:24.688Z"
+    },
+    {
+      "id": "08-guide",
+      "title": "Hướng dẫn 4 tiêu chí",
+      "branch": "main",
+      "url": "http://127.0.0.1:3100/guide",
+      "file": "screenshots/08-guide.png",
+      "capturedAt": "2026-11-23T08:18:25.959Z"
+    },
+    {
+      "id": "09-classroom-preview",
+      "title": "Không gian giáo viên chỉ là bản xem trước",
+      "branch": "main",
+      "url": "http://127.0.0.1:3100/classroom",
+      "file": "screenshots/09-classroom-preview.png",
+      "capturedAt": "2026-11-23T08:18:27.199Z"
+    },
+    {
+      "id": "10-settings",
+      "title": "Hồ sơ, mục tiêu và sao lưu dữ liệu",
+      "branch": "main",
+      "url": "http://127.0.0.1:3100/classroom",
+      "file": "screenshots/10-settings.png",
+      "capturedAt": "2026-11-23T08:18:27.625Z"
+    },
+    {
+      "id": "11-start-writing",
+      "title": "Chọn chế độ tự luyện hoặc thi thử",
+      "branch": "main",
+      "url": "http://127.0.0.1:3100/workspace?prompt=education-ai",
+      "file": "screenshots/11-start-writing.png",
+      "capturedAt": "2026-11-23T08:18:28.741Z"
+    },
+    {
+      "id": "12-workspace",
+      "title": "Trình soạn thảo có đếm từ và trạng thái lưu",
+      "branch": "main",
+      "url": "http://127.0.0.1:3100/workspace",
+      "file": "screenshots/12-workspace.png",
+      "capturedAt": "2026-11-23T08:18:29.271Z"
+    },
+    {
+      "id": "13-submit-confirmation",
+      "title": "Xác nhận nộp bài dưới 250 từ",
+      "branch": "main",
+      "url": "http://127.0.0.1:3100/workspace",
+      "file": "screenshots/13-submit-confirmation.png",
+      "capturedAt": "2026-11-23T08:18:30.461Z"
+    },
+    {
+      "id": "14-report-basic",
+      "title": "Báo cáo của bài tự viết không có band",
+      "branch": "main",
+      "url": "http://127.0.0.1:3100/reports/3acf036f-4638-4919-a947-5e973d6d1589",
+      "file": "screenshots/14-report-basic.png",
+      "capturedAt": "2026-11-23T08:18:31.471Z"
+    },
+    {
+      "id": "15-feedback-vote",
+      "title": "Phản hồi nhận xét mới lưu trên thiết bị",
+      "branch": "main",
+      "url": "http://127.0.0.1:3100/reports/3acf036f-4638-4919-a947-5e973d6d1589",
+      "file": "screenshots/15-feedback-vote.png",
+      "capturedAt": "2026-11-23T08:18:31.847Z"
+    },
+    {
+      "id": "16-delete-confirmation",
+      "title": "Hộp xác nhận xóa bài viết",
+      "branch": "main",
+      "url": "http://127.0.0.1:3100/reports/3acf036f-4638-4919-a947-5e973d6d1589",
+      "file": "screenshots/16-delete-confirmation.png",
+      "capturedAt": "2026-11-23T08:18:32.228Z"
+    },
+    {
+      "id": "17-practice-complete",
+      "title": "Hoàn thành bài luyện và bước áp dụng lại",
+      "branch": "main",
+      "url": "http://127.0.0.1:3100/practice?submission=demo-03&finding=demo-argument",
+      "file": "screenshots/17-practice-complete.png",
+      "capturedAt": "2026-11-23T08:18:34.014Z"
+    },
+    {
+      "id": "18-dev-sign-in",
+      "title": "Đăng nhập ở nhánh dev",
+      "branch": "dev",
+      "url": "http://127.0.0.1:3101/sign-in",
+      "file": "screenshots/18-dev-sign-in.png",
+      "capturedAt": "2026-11-23T08:18:35.950Z"
+    },
+    {
+      "id": "19-dev-sign-up",
+      "title": "Đăng ký ở nhánh dev",
+      "branch": "dev",
+      "url": "http://127.0.0.1:3101/sign-up",
+      "file": "screenshots/19-dev-sign-up.png",
+      "capturedAt": "2026-11-23T08:18:37.019Z"
+    }
+  ],
+  "checks": [
+    {
+      "name": "Khôi phục bản nháp sau tải lại cùng trình duyệt",
+      "result": "pass"
+    },
+    {
+      "name": "Nộp bài thật tới API và mở kiểm tra cơ bản, không có band AI",
+      "result": "pass"
+    },
+    {
+      "name": "Hoàn thành bài luyện bằng câu trả lời và checklist",
+      "result": "pass"
+    },
+    {
+      "name": "Dev /sign-in: HTTP 200 và form hiển thị với PostgreSQL kiểm thử",
+      "result": "pass"
+    },
+    {
+      "name": "Dev /sign-up: HTTP 200 và form hiển thị với PostgreSQL kiểm thử",
+      "result": "pass"
+    }
+  ],
+  "errors": []
+}

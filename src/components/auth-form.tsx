@@ -3,44 +3,57 @@
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { authClient } from "@/auth/client";
-import { Button } from "./ui";
+import { googleOAuthError } from "@/auth/oauth-errors";
+import { Button, Modal } from "./ui";
+
+function DataPolicy({ id }: { id: string }) {
+  return <p id={id} className="muted text-sm mt-2">
+    Bài viết được lưu theo tài khoản trên trình duyệt này, chưa đồng bộ lên máy chủ và không gửi tới nhà cung cấp AI hay dùng để huấn luyện mô hình.
+    Phản hồi hiện là kiểm tra cơ bản hoặc dữ liệu mẫu. Bạn có thể xóa bài trong lịch sử hoặc đặt lại dữ liệu cục bộ trong Cài đặt.
+    Tài khoản được lưu trên máy chủ để đăng nhập; chức năng xóa tài khoản chưa khả dụng. Không nhập thông tin nhạy cảm vào bài viết.
+  </p>;
+}
 
 export function AuthForm({ mode, googleEnabled, returnTo, oauthError }: {
   mode: "sign-in" | "sign-up";
   googleEnabled: boolean;
   returnTo: string;
-  oauthError?: string;
+  oauthError?: string | string[];
 }) {
   const signingUp = mode === "sign-up";
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState(oauthError
-    ? "Không đăng nhập Google được. Nếu email đã có tài khoản, hãy đăng nhập bằng phương thức cũ rồi liên kết Google trong Cài đặt."
-    : "");
+  const [consent, setConsent] = useState(false);
+  const [googleConsentOpen, setGoogleConsentOpen] = useState(false);
+  const [error, setError] = useState(googleOAuthError(oauthError));
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
     const form = new FormData(event.currentTarget);
-    const username = String(form.get("username")).trim();
+    const email = String(form.get("email")).trim();
+    if (signingUp && !consent) {
+      setError("Bạn cần đồng ý chính sách dữ liệu để tạo tài khoản.");
+      return;
+    }
     const password = String(form.get("password"));
     setBusy(true);
     setError("");
     try {
       const result = signingUp
         ? await authClient.signUp.email({
-            username,
-            name: username,
-            email: String(form.get("email")).trim(),
+            name: String(form.get("name")).trim(),
+            email,
+            fetchOptions: { body: { dataPolicyConsent: consent } },
             password,
           })
-        : await authClient.signIn.username({ username, password });
+        : await authClient.signIn.email({ email, password });
       if (result.error) {
         setError(signingUp
-          ? "Không tạo được tài khoản. Kiểm tra username, email hoặc thử thông tin khác."
-          : "Tên đăng nhập hoặc mật khẩu không đúng. Nếu đã thử nhiều lần, hãy đợi một phút rồi thử lại.");
+          ? "Không tạo được tài khoản. Kiểm tra email, tên hiển thị hoặc thử thông tin khác."
+          : "Email hoặc mật khẩu không đúng. Nếu đã thử nhiều lần, hãy đợi một phút rồi thử lại.");
         return;
       }
-      window.location.assign(returnTo);
+      window.location.assign(signingUp ? "/?setup=profile" : returnTo);
     } catch {
       setError("Không kết nối được. Hãy kiểm tra kết nối và thử lại.");
     } finally {
@@ -50,17 +63,28 @@ export function AuthForm({ mode, googleEnabled, returnTo, oauthError }: {
 
   async function signInWithGoogle() {
     if (busy) return;
+    if (!consent) {
+      setGoogleConsentOpen(true);
+      return;
+    }
+    setGoogleConsentOpen(false);
     setBusy(true);
     setError("");
     try {
       const result = await authClient.signIn.social({
         provider: "google",
         callbackURL: returnTo,
-        errorCallbackURL: "/sign-in?error=google",
+        newUserCallbackURL: "/?setup=profile",
+        errorCallbackURL: `/sign-in?next=${encodeURIComponent(returnTo)}`,
+        requestSignUp: true,
+        additionalData: { dataPolicyConsent: consent },
       });
-      if (result.error) throw new Error("Google sign in failed");
+      if (result.error) {
+        setError(googleOAuthError(result.error.message === "Invalid origin" ? "invalid_origin" : result.error.code ?? "google"));
+        setBusy(false);
+      }
     } catch {
-      setError("Đăng nhập Google chưa khả dụng. Hãy thử lại sau hoặc dùng username và mật khẩu.");
+      setError("Không kết nối được Google. Hãy kiểm tra kết nối rồi thử lại.");
       setBusy(false);
     }
   }
@@ -76,23 +100,28 @@ export function AuthForm({ mode, googleEnabled, returnTo, oauthError }: {
         Tiếp tục với Google
       </Button>
       {!googleEnabled && <p className="muted text-sm">Đăng nhập Google tạm thời chưa khả dụng.</p>}
+      {error && <p className="inline-warning auth-error" role="alert">{error}</p>}
       <div className="auth-divider"><span>hoặc dùng tài khoản BandCraft</span></div>
       <form onSubmit={submit}>
         <fieldset disabled={busy}>
-          <label className="field-label" htmlFor="username">Tên đăng nhập</label>
-          <input id="username" className="input" name="username" autoComplete="username"
-            minLength={3} maxLength={30} pattern="[a-zA-Z0-9_.]+" required autoCapitalize="none" spellCheck={false} />
           {signingUp && <>
-            <p className="muted text-sm">3–30 ký tự: chữ không dấu, số, dấu chấm hoặc gạch dưới.</p>
-            <label className="field-label auth-field" htmlFor="email">Email</label>
-            <input id="email" className="input" name="email" type="email" autoComplete="email" required maxLength={254} />
+            <label className="field-label" htmlFor="display-name">Tên hiển thị</label>
+            <input id="display-name" className="input" name="name" autoComplete="name" required maxLength={60} />
           </>}
+          <label className={`field-label ${signingUp ? "auth-field" : ""}`} htmlFor="email">Email</label>
+          <input id="email" className="input" name="email" type="email" autoComplete="email" required maxLength={254} autoCapitalize="none" spellCheck={false} />
           <label className="field-label auth-field" htmlFor="password">Mật khẩu</label>
           <input id="password" className="input" name="password" type="password"
             autoComplete={signingUp ? "new-password" : "current-password"}
             minLength={signingUp ? 12 : undefined} maxLength={128} required />
           {signingUp && <p className="muted text-sm">Từ 12 đến 128 ký tự. Bạn có thể dùng một cụm từ dễ nhớ.</p>}
-          {error && <p className="inline-warning auth-error" role="alert">{error}</p>}
+          {signingUp && <div className="mt-4">
+            <label className="flex items-start gap-2">
+              <input name="dataPolicyConsent" type="checkbox" checked={consent} onChange={(event) => setConsent(event.target.checked)} required aria-describedby="data-policy" />
+              <span>Tôi đồng ý với chính sách dữ liệu bên dưới.</span>
+            </label>
+            <DataPolicy id="data-policy" />
+          </div>}
           <Button className="auth-submit" type="submit" disabled={busy}>
             {busy ? "Đang xử lý…" : signingUp ? "Tạo tài khoản" : "Đăng nhập"}
           </Button>
@@ -104,6 +133,18 @@ export function AuthForm({ mode, googleEnabled, returnTo, oauthError }: {
         </Link>
       </p>
       <p className="muted text-sm">Bài học hiện được lưu riêng cho tài khoản trên trình duyệt này.</p>
+      <Modal open={googleConsentOpen} onClose={() => setGoogleConsentOpen(false)} title="Tiếp tục với Google">
+        <p>Đăng nhập bằng Google hoặc tạo tài khoản nếu bạn chưa có. Nếu email đã dùng mật khẩu, hãy đăng nhập bằng mật khẩu rồi liên kết Google trong Cài đặt.</p>
+        <DataPolicy id="google-data-policy" />
+        <label className="flex items-start gap-2 mt-4">
+          <input type="checkbox" checked={consent} onChange={(event) => setConsent(event.target.checked)} aria-describedby="google-data-policy" />
+          <span>Tôi đồng ý với chính sách dữ liệu.</span>
+        </label>
+        <div className="flex justify-end flex-wrap gap-3 mt-6">
+          <Button variant="secondary" onClick={() => setGoogleConsentOpen(false)}>Hủy</Button>
+          <Button disabled={!consent || busy} onClick={signInWithGoogle}>Đồng ý và tiếp tục</Button>
+        </div>
+      </Modal>
     </section>
   );
 }

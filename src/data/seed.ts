@@ -101,7 +101,7 @@ export function createSeed(): LearningState {
   });
   return {
     version: 1,
-    profile: { name: "Minh Anh", targetBand: 7.5, examDate: "" },
+    profile: { name: "Minh Anh", targetBand: 7.5, examDate: "", language: "vi", privateProfile: true },
     draft: null,
     submissions: [
       sample("demo-03", "education-ai", 1, 7),
@@ -111,6 +111,10 @@ export function createSeed(): LearningState {
     attempts: [],
     bookmarks: ["education-ai", "climate-growth"],
     feedbackVotes: {},
+    feedbackNotes: {},
+    practiceStatuses: {},
+    archivedDrafts: [],
+    roadmapPlans: {},
     exerciseDrafts: {},
     reportViews: [],
   };

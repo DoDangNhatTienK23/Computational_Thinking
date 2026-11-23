@@ -21,6 +21,7 @@ import {
   BookOpen,
 } from "lucide-react";
 import { useLearning } from "./learning-provider";
+import { useLocale } from "./locale";
 import { Badge, Button, Modal, EmptyState } from "./ui";
 import { getPrompt } from "@/data/prompts";
 import { httpEvaluator } from "@/services/http-evaluator";
@@ -37,6 +38,7 @@ import {
 
 export function Workspace() {
   const { state, dispatch, updateDraft, storageError } = useLearning();
+  const { t, language } = useLocale();
   const router = useRouter();
   const search = useSearchParams();
   const requested = search.get("prompt");
@@ -57,11 +59,26 @@ export function Workspace() {
   const [submitting, setSubmitting] = useState(false);
   const submitLock = useRef(false);
   const [error, setError] = useState("");
+  const [restoreOpen, setRestoreOpen] = useState(false);
+  const restoreChecked = useRef(false);
+  const expiryHandled = useRef("");
   const draft = state.draft;
   const prompt = draft ? getPrompt(draft.promptId) : null;
   const remaining = draft ? remainingTime(draft, now) : 0;
   const expired = !!draft && remaining === 0;
   const words = countWords(draft?.essay ?? "");
+  useEffect(() => {
+    if (restoreChecked.current) return;
+    restoreChecked.current = true;
+    if (draft && !requested && !expired) setRestoreOpen(true);
+  }, [draft, requested, expired]);
+  useEffect(() => {
+    if (expired && draft && expiryHandled.current !== draft.id) {
+      expiryHandled.current = draft.id;
+      setRestoreOpen(false);
+      setSubmitOpen(true);
+    }
+  }, [expired, draft]);
   useEffect(() => {
     if (initialized.current === requestKey) return;
     initialized.current = requestKey;
@@ -102,7 +119,7 @@ export function Workspace() {
   }, [submitting, storageError]);
   function startDraft() {
     if (!pending) return;
-    dispatch({
+    const saved = dispatch({
       type: "draft/start",
       draft: newDraft(
         pending.promptId,
@@ -112,6 +129,10 @@ export function Workspace() {
         pending.revisionOf,
       ),
     });
+    if (!saved) {
+      setError(t("Chưa lưu được phiên mới. Giữ trang này và xuất bản sao dữ liệu trước khi tiếp tục.", "The new session could not be saved. Keep this page open and export a backup before continuing."));
+      return;
+    }
     setPending(null);
     setError("");
     router.replace("/workspace");
@@ -176,14 +197,15 @@ export function Workspace() {
           <EmptyState
             title={
               requested && !getPrompt(requested)
-                ? "Đề này không có trong thư viện"
-                : "Một trang giấy mới đang chờ bạn"
+                ? t("Đề này không có trong thư viện", "This prompt is not in the library")
+                : t("Một trang giấy mới đang chờ bạn", "A blank page is waiting for you")
             }
-            description="Chọn một đề trong thư viện để mở phòng viết. Bản nháp sẽ được lưu tự động trên trình duyệt này."
+            description={t("Chọn một đề trong thư viện để mở phòng viết. Bản nháp sẽ được lưu tự động trên trình duyệt này.", "Choose a prompt to open the writing room. Drafts are automatically saved in this browser.")}
             href="/library"
-            label="Khám phá thư viện đề"
+            label={t("Khám phá thư viện đề", "Browse the prompt library")}
           />
         </div>
+        {state.archivedDrafts.length > 0 && <section className="panel p-6 mt-5"><h2>{t("Bản nháp đã giữ lại", "Archived drafts")}</h2><p className="muted mt-2">{t("Bỏ phiên không xóa nội dung. Đồng hồ thi thử vẫn tính theo thời hạn cũ.", "Leaving a session does not delete its text. Mock-test deadlines remain unchanged.")}</p>{state.archivedDrafts.map((saved) => <div key={saved.id} className="flex items-center justify-between flex-wrap gap-3 mt-4"><span>{getPrompt(saved.promptId)?.title ?? saved.promptId} · {countWords(saved.essay)} {t("từ", "words")}</span><Button variant="secondary" disabled={!getPrompt(saved.promptId)} onClick={() => { if (dispatch({ type: "draft/restore", id: saved.id })) { expiryHandled.current = ""; setNow(Date.now()); } }}>{t("Khôi phục bản nháp", "Restore draft")}</Button></div>)}</section>}
       </div>
     );
   return (
@@ -195,23 +217,23 @@ export function Workspace() {
               <Link
                 href="/library"
                 className="icon-button"
-                aria-label="Về thư viện"
+                aria-label={t("Về thư viện", "Back to library")}
               >
                 <ArrowLeft size={19} />
               </Link>
               <div>
-                <span className="eyebrow">PHÒNG VIẾT CỦA BẠN</span>
+                <span className="eyebrow">{t("PHÒNG VIẾT CỦA BẠN", "YOUR WRITING ROOM")}</span>
                 <h1>{prompt.title}</h1>
               </div>
             </div>
             <div className="flex items-center gap-2">
               <Badge tone={draft.mode === "exam" ? "amber" : "green"}>
-                {draft.mode === "exam" ? "Thi thử · 40 phút" : "Tự luyện"}
+                {draft.mode === "exam" ? t("Thi thử · 40 phút", "Mock test · 40 minutes") : t("Tự luyện", "Practice")}
               </Badge>
               <button
                 className="icon-button"
                 onClick={exportEssay}
-                aria-label="Tải bản nháp"
+                aria-label={t("Tải bản nháp", "Download draft")}
               >
                 <Download size={18} />
               </button>
@@ -219,7 +241,7 @@ export function Workspace() {
                 className="icon-button"
                 onClick={() => setFocused((v) => !v)}
                 aria-label={
-                  focused ? "Thoát chế độ tập trung" : "Chế độ tập trung"
+                  focused ? t("Thoát chế độ tập trung", "Exit focus mode") : t("Chế độ tập trung", "Focus mode")
                 }
               >
                 {focused ? <Minimize2 size={18} /> : <Maximize2 size={18} />}
@@ -232,13 +254,13 @@ export function Workspace() {
                 className={mobileTab === "prompt" ? "selected" : ""}
                 onClick={() => setMobileTab("prompt")}
               >
-                Đề bài
+                {t("Đề bài", "Prompt")}
               </button>
               <button
                 className={mobileTab === "editor" ? "selected" : ""}
                 onClick={() => setMobileTab("editor")}
               >
-                Bài viết
+                {t("Bài viết", "Essay")}
               </button>
             </div>
             <div className="workspace-grid">
@@ -266,14 +288,14 @@ export function Workspace() {
                   <div className="timer-card">
                     <div className="flex items-center justify-between">
                       <span className="micro-label">
-                        {expired ? "ĐÃ HẾT GIỜ" : "THỜI GIAN CÒN LẠI"}
+                        {expired ? t("ĐÃ HẾT GIỜ", "TIME IS UP") : t("THỜI GIAN CÒN LẠI", "TIME REMAINING")}
                       </span>
                       <Clock3 size={17} />
                     </div>
                     <div
                       className={`timer-digits ${remaining <= 300 ? "amber-text" : ""}`}
                       role="timer"
-                      aria-label="Thời gian còn lại"
+                      aria-label={t("Thời gian còn lại", "Time remaining")}
                     >
                       {formatTime(remaining)}
                     </div>
@@ -300,12 +322,12 @@ export function Workspace() {
                           <Play size={15} />
                         )}
                         {activeExam
-                          ? "Đang thi · Không tạm dừng"
+                          ? t("Đang thi · Không tạm dừng", "Test running · No pause")
                           : draft.deadlineAt
-                            ? "Tạm dừng"
-                            : "Bắt đầu đồng hồ"}
+                            ? t("Tạm dừng", "Pause")
+                            : t("Bắt đầu đồng hồ", "Start timer")}
                       </Button>
-                    ) : (
+                    ) : draft.mode === "practice" ? (
                       <Button
                         variant="secondary"
                         className="w-full"
@@ -317,21 +339,21 @@ export function Workspace() {
                           })
                         }
                       >
-                        <RotateCcw size={15} /> Luyện thêm 10 phút
+                        <RotateCcw size={15} /> {t("Luyện thêm 10 phút", "Practise for 10 more minutes")}
                       </Button>
-                    )}
+                    ) : <Button className="w-full" onClick={() => setSubmitOpen(true)}>{t("Xác nhận nộp bài", "Confirm submission")}</Button>}
                     <p>
                       {draft.mode === "exam"
-                        ? "Đồng hồ thi thử tiếp tục chạy khi rời trang. Bắt đầu rồi sẽ không thể tạm dừng."
-                        : "Tự luyện theo nhịp của bạn. Bạn có thể tạm dừng đồng hồ."}
+                        ? t("Đồng hồ thi thử tiếp tục chạy khi rời trang. Bắt đầu rồi sẽ không thể tạm dừng.", "The mock-test timer keeps running when you leave. It cannot be paused once started.")
+                        : t("Tự luyện theo nhịp của bạn. Bạn có thể tạm dừng đồng hồ.", "Practise at your own pace. You may pause the timer.")}
                     </p>
                   </div>
                   <div className="notice">
                     <ShieldCheck size={17} />
                     <p>
                       {draft.mode === "exam"
-                        ? "Trong khi thi thử, không có gợi ý sửa bài. Hãy thể hiện khả năng của riêng bạn."
-                        : "Bài viết là của bạn. Bản POC không tự sửa hay viết thay nội dung."}
+                        ? t("Trong khi thi thử, không có gợi ý sửa bài. Hãy thể hiện khả năng của riêng bạn.", "No writing hints are provided during a mock test. Show your own ability.")
+                        : t("Bài viết là của bạn. Bản POC không tự sửa hay viết thay nội dung.", "The writing is yours. This POC does not rewrite or write essays for you.")}
                     </p>
                   </div>
                   <p className="source-note">
@@ -346,8 +368,8 @@ export function Workspace() {
                   <span className="flex items-center gap-2">
                     <FileText size={16} />
                     {draft.revisionOf
-                      ? "Bản tự sửa của bạn"
-                      : "Bài viết của bạn"}
+                      ? t("Bản tự sửa của bạn", "Your revision")
+                      : t("Bài viết của bạn", "Your essay")}
                   </span>
                   <span
                     className={`save-status ${storageError ? "amber-text" : ""}`}
@@ -359,8 +381,8 @@ export function Workspace() {
                       <Check size={13} />
                     )}
                     {storageError
-                      ? "Chưa lưu trên thiết bị"
-                      : "Đã lưu trên thiết bị"}
+                      ? t("Chưa lưu trên thiết bị", "Not saved on this device")
+                      : t(`Đã lưu lúc ${new Date(draft.updatedAt).toLocaleTimeString(language === "en" ? "en-GB" : "vi-VN")}`, `Saved at ${new Date(draft.updatedAt).toLocaleTimeString("en-GB")}`)}
                   </span>
                 </div>
                 <div className="editor-page">
@@ -369,7 +391,7 @@ export function Workspace() {
                   </span>
                   <textarea
                     lang="en"
-                    aria-label="Nội dung bài viết tiếng Anh"
+                    aria-label={t("Nội dung bài viết tiếng Anh", "English essay text")}
                     placeholder={
                       draft.mode === "exam" && draft.deadlineAt === null
                         ? "Start the timer to begin your timed essay…"
@@ -392,27 +414,26 @@ export function Workspace() {
                 </div>
                 {expired && (
                   <div className="inline-warning" role="alert">
-                    <Clock3 size={16} /> Đã hết giờ. Nộp bản hiện tại hoặc chọn
-                    “Luyện thêm 10 phút” để tiếp tục ở chế độ tự luyện.
+                    <Clock3 size={16} /> {t("Đã hết giờ. Nội dung đã khóa; xác nhận nộp hoặc giữ bản nháp và rời phiên.", "Time is up. Your writing is locked; submit it or keep the draft and leave the session.")}
                   </div>
                 )}
                 <div className="editor-footer">
                   <div className="flex items-center flex-wrap gap-4">
                     <span className={words >= 250 ? "green-text" : "muted"}>
-                      <strong>{words}</strong> / 250 từ
+                      <strong>{words}</strong> / 250 {t("từ", "words")}
                     </span>
                     <span className="muted">
-                      {paragraphs(draft.essay).length} đoạn
+                      {paragraphs(draft.essay).length} {t("đoạn", "paragraphs")}
                     </span>
                     <span className="muted text-xs">
-                      Ctrl / ⌘ + Z để hoàn tác
+                      {t("Ctrl / ⌘ + Z để hoàn tác", "Ctrl / ⌘ + Z to undo")}
                     </span>
                   </div>
                   <Button
                     onClick={() => setSubmitOpen(true)}
-                    disabled={submitting || words < 10}
+                    disabled={submitting || (!expired && words < 10)}
                   >
-                    <Send size={15} /> Nộp bài
+                    <Send size={15} /> {t("Nộp bài", "Submit essay")}
                   </Button>
                 </div>
                 <div className="word-progress">
@@ -426,6 +447,15 @@ export function Workspace() {
         </>
       )}
       <Modal
+        open={restoreOpen}
+        onClose={() => setRestoreOpen(false)}
+        title={t("Tiếp tục bài đang viết?", "Continue your draft?")}
+      >
+        <p>{prompt?.title} · {words} {t("từ", "words")} · {formatTime(remaining)} {t("còn lại", "remaining")}</p>
+        <p className="muted mt-3">{t("Bản nháp được khôi phục trên trình duyệt này. Chưa có đồng bộ giữa các thiết bị.", "This draft was restored from this browser. Cross-device sync is not available yet.")}</p>
+        <div className="flex justify-end flex-wrap gap-3 mt-6"><Button variant="secondary" onClick={() => { if (dispatch({ type: "draft/archive" })) { setRestoreOpen(false); router.push("/library"); } }}>{t("Bỏ phiên, giữ bản nháp", "Leave session and keep draft")}</Button><Button onClick={() => setRestoreOpen(false)}>{t("Tiếp tục viết", "Continue writing")}</Button></div>
+      </Modal>
+      <Modal
         open={!!pending}
         onClose={() => {
           setPending(null);
@@ -434,16 +464,15 @@ export function Workspace() {
         }}
         title={
           pending?.revisionOf
-            ? "Tự viết lại, theo cách của bạn"
-            : "Sẵn sàng cho một bài viết mới?"
+            ? t("Tự viết lại, theo cách của bạn", "Revise in your own words")
+            : t("Sẵn sàng cho một bài viết mới?", "Ready for a new essay?")
         }
       >
         {draft && (
           <div className="inline-warning mb-5">
             <AlertTriangle size={18} />
             <p>
-              Bạn có một bản nháp ({countWords(draft.essay)} từ). Bắt đầu sẽ
-              thay thế bản nháp này. Hãy quay lại và tải bản nháp nếu cần giữ.
+              {t(`Bạn có một bản nháp (${countWords(draft.essay)} từ). Bắt đầu sẽ giữ lại bản nháp cũ; bạn có thể khôi phục khi không có phiên đang viết.`, `You have a draft (${countWords(draft.essay)} words). Starting a new session archives the old draft so you can restore it later.`)}
             </p>
           </div>
         )}
@@ -454,7 +483,7 @@ export function Workspace() {
           {pending ? getPrompt(pending.promptId)?.title : ""}
         </h3>
         <fieldset>
-          <legend className="field-label">Bạn muốn luyện theo cách nào?</legend>
+          <legend className="field-label">{t("Bạn muốn luyện theo cách nào?", "How would you like to practise?")}</legend>
           <div className="mode-options">
             <label className={mode === "practice" ? "selected" : ""}>
               <input
@@ -464,8 +493,8 @@ export function Workspace() {
                 checked={mode === "practice"}
                 onChange={() => setMode("practice")}
               />
-              <strong>Tự luyện</strong>
-              <span>Có thể tạm dừng, tự chọn thời gian.</span>
+              <strong>{t("Tự luyện", "Practice")}</strong>
+              <span>{t("Có thể tạm dừng, tự chọn thời gian.", "Pause and choose your own duration.")}</span>
             </label>
             <label className={mode === "exam" ? "selected" : ""}>
               <input
@@ -475,15 +504,15 @@ export function Workspace() {
                 checked={mode === "exam"}
                 onChange={() => setMode("exam")}
               />
-              <strong>Thi thử</strong>
-              <span>40 phút, không tạm dừng khi bắt đầu.</span>
+              <strong>{t("Thi thử", "Mock test")}</strong>
+              <span>{t("40 phút, không tạm dừng khi bắt đầu.", "40 minutes, no pause once started.")}</span>
             </label>
           </div>
         </fieldset>
         {mode === "practice" && (
           <div className="mt-4">
             <label htmlFor="duration" className="field-label">
-              Thời lượng
+              {t("Thời lượng", "Duration")}
             </label>
             <select
               id="duration"
@@ -493,64 +522,64 @@ export function Workspace() {
             >
               {[20, 40, 60].map((m) => (
                 <option key={m} value={m}>
-                  {m} phút
+                  {m} {t("phút", "minutes")}
                 </option>
               ))}
             </select>
           </div>
         )}
         <p className="muted text-sm my-5">
-          Bạn chủ động bắt đầu đồng hồ sau khi mở đề. Dữ liệu được lưu trong
-          trình duyệt này.
+          {t("Bạn chủ động bắt đầu đồng hồ sau khi mở đề. Dữ liệu được lưu trong trình duyệt này.", "Start the timer when you are ready. Your writing is stored in this browser.")}
         </p>
         <Button onClick={startDraft} className="w-full">
-          Mở trang viết <ArrowRight size={16} />
+          {t("Mở trang viết", "Open writing room")} <ArrowRight size={16} />
         </Button>
+        {error && <p role="alert" className="inline-warning mt-4">{error}</p>}
       </Modal>
       <Modal
         open={submitOpen}
         onClose={() => {
           if (!submitting) setSubmitOpen(false);
         }}
-        title="Lưu bài & xem điều cần luyện"
+        title={expired ? t("Hết giờ · Xác nhận nộp bài", "Time is up · Confirm submission") : t("Lưu bài & xem điều cần luyện", "Save your essay and review feedback")}
       >
         <div className="submit-summary">
           <FileText size={25} />
-          <strong>{words} từ</strong>
+          <strong>{words} {t("từ", "words")}</strong>
           <span>
-            {paragraphs(draft?.essay ?? "").length} đoạn ·{" "}
-            {draft ? Math.ceil(elapsedTime(draft) / 60) : 0} phút đã dùng
+            {paragraphs(draft?.essay ?? "").length} {t("đoạn", "paragraphs")} ·{" "}
+            {draft ? Math.ceil(elapsedTime(draft) / 60) : 0} {t("phút đã dùng", "minutes used")}
           </span>
         </div>
         {words < 250 && (
           <div className="inline-warning mb-4">
             <AlertTriangle size={17} />
             <p>
-              Bài viết đang dưới 250 từ. Bạn vẫn có thể lưu và luyện tiếp, hoặc
-              quay lại để phát triển thêm ý.
+              {expired ? t("Bài viết dưới 250 từ. Thời gian đã hết; bạn có thể nộp bản hiện tại hoặc giữ lại bản nháp.", "Your essay is below 250 words. Time is up; submit this version or keep your draft.") : t("Bài viết đang dưới 250 từ. Bạn vẫn có thể lưu và luyện tiếp, hoặc quay lại để phát triển thêm ý.", "Your essay is below 250 words. Submit it for practice or keep writing to develop your ideas.")}
             </p>
           </div>
         )}
         <p className="muted">
-          Bài nộp được giữ thành một phiên bản riêng. Bản POC thực hiện kiểm tra
-          cơ bản và gợi ý tự rà soát,{" "}
-          <strong>chưa chấm band hoặc gọi AI.</strong>
+          {t("Bài nộp được giữ thành một phiên bản riêng. Bản POC thực hiện kiểm tra cơ bản và gợi ý tự rà soát, ", "Your submission is saved as a separate snapshot. This POC runs basic checks and reflection prompts, ")}
+          <strong>{t("chưa chấm band hoặc gọi AI.", "without scoring bands or calling AI.")}</strong>
         </p>
+        {submitting && <div className="notice mt-4" role="status" aria-live="polite"><Clock3 size={18} /><p>{t("Đang kiểm tra nội dung và lưu báo cáo. Vui lòng giữ trang này mở.", "Checking your writing and saving the report. Please keep this page open.")}</p></div>}
+        {expired && words < 10 && <p role="alert" className="inline-warning mt-4">{t("Bài có dưới 10 từ nên chưa đủ nội dung kiểm tra. Bạn có thể tải bản nháp hoặc giữ lại và chọn đề khác.", "Fewer than 10 words are not enough for a basic check. Download your draft or keep it and choose another prompt.")}</p>}
         {error && (
           <p className="inline-warning mt-4" role="alert">
             {error}
           </p>
         )}
         <div className="flex justify-end gap-3 mt-6">
-          <Button
+          {expired ? <Button variant="secondary" disabled={submitting} onClick={() => { if (dispatch({ type: "draft/archive" })) { setSubmitOpen(false); router.push("/library"); } }}>{t("Giữ nháp và rời phiên", "Keep draft and leave")}</Button> : <Button
             variant="secondary"
             disabled={submitting}
             onClick={() => setSubmitOpen(false)}
           >
-            Viết tiếp
-          </Button>
+            {t("Viết tiếp", "Keep writing")}
+          </Button>}
           <Button disabled={submitting || words < 10} onClick={submit}>
-            {submitting ? "Đang lưu & kiểm tra…" : "Lưu & xem phản hồi"}
+            {submitting ? t("Đang lưu & kiểm tra…", "Checking and saving…") : error ? t("Thử lại kiểm tra", "Retry check") : t("Lưu & xem phản hồi", "Save and view feedback")}
             <ArrowRight size={16} />
           </Button>
         </div>

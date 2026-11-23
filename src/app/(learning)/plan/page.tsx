@@ -1,157 +1,67 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import Link from "next/link";
-import {
-  ArrowRight,
-  Check,
-  PenLine,
-  MessageSquareText,
-  Dumbbell,
-  Sprout,
-  Clock3,
-  Info,
-} from "lucide-react";
+import { ArrowRight, Check, Clock3, Info, PenLine, RotateCcw } from "lucide-react";
 import { useLearning } from "@/components/learning-provider";
-import { Badge, PageIntro } from "@/components/ui";
-import { criteria } from "@/domain/models";
-import { learningProgress } from "@/domain/learning";
+import { useLocale } from "@/components/locale";
+import { Badge, Button, PageIntro } from "@/components/ui";
+import { exercises } from "@/data/exercises";
+import { activityStatus, buildWeeklyPlan, weekStart } from "@/domain/roadmap";
 
 export default function Plan() {
-  const { state } = useLearning();
-  const progress = learningProgress(state);
-  const { personal, latest, relevantAttempts: attempts } = progress;
-  const finding = latest?.evaluation.findings[0];
-  const applied =
-    !!latest &&
-    state.submissions.some((s) => s.revisionOf === latest.id && !s.isDemo);
-  const steps = [
-    {
-      icon: PenLine,
-      title: "Viết theo cách của bạn",
-      time: "40 phút",
-      text: "Chọn một đề, xác định lập trường và hoàn thành bài Task 2. Không cần chờ đến khi cảm thấy hoàn hảo.",
-      reason: "Cần một bài viết thật để tìm ra điều đáng luyện.",
-      href: state.draft ? "/workspace" : "/library",
-      cta: state.draft ? "Tiếp tục bản nháp" : "Chọn đề để viết",
-      done: personal.length > 0,
-    },
-    {
-      icon: MessageSquareText,
-      title: "Đọc dẫn chứng, chọn một điểm",
-      time: "3–5 phút",
-      text: "Đọc lại câu được trích trong bài. Diễn đạt vấn đề bằng lời của bạn, rồi chọn một điều muốn sửa trước.",
-      reason: latest?.isDemo
-        ? "Bạn đang khám phá phản hồi mẫu. Viết bài riêng để bắt đầu chu kỳ cá nhân."
-        : "Kiểm tra cơ bản chưa đánh giá ngữ nghĩa; dùng dẫn chứng để tự rà soát.",
-      href: latest ? `/reports/${latest.id}` : "/reports",
-      cta: "Mở phản hồi gần nhất",
-      done: progress.read,
-    },
-    {
-      icon: Dumbbell,
-      title: "Luyện một kỹ năng cụ thể",
-      time: "Khoảng 5 phút",
-      text: "Làm bài luyện ngắn gắn với dẫn chứng. Tự đọc lại theo checklist trước khi hoàn thành.",
-      reason: finding
-        ? `Gắn trực tiếp với: “${finding.title}”.`
-        : "Một hoạt động nhỏ giúp chuyển nhận xét thành việc có thể làm ngay.",
-      href:
-        latest && finding
-          ? `/practice?submission=${latest.id}&finding=${finding.id}`
-          : "/reports",
-      cta: attempts.length ? "Xem lại bài luyện" : "Bắt đầu luyện",
-      done: attempts.length > 0,
-    },
-    {
-      icon: Sprout,
-      title: "Tự sửa, rồi thử trên một đề mới",
-      time: "10–40 phút",
-      text: "Áp dụng kỹ năng vào bản sửa. Sau đó viết một đoạn hoặc bài ở đề khác, không nhìn ví dụ để kiểm tra khả năng vận dụng.",
-      reason:
-        "Sửa được khi có hướng dẫn chưa đủ để kết luận bạn đã tự làm được ở bài mới.",
-      href:
-        latest && !applied
-          ? `/workspace?prompt=${latest.promptId}&revision=${latest.id}`
-          : "/library",
-      cta: applied ? "Chọn một đề mới" : "Mở bản tự sửa",
-      done: progress.transferred,
-    },
-  ];
+  const { state, dispatch, storageError } = useLearning();
+  const { t } = useLocale();
+  const [currentWeek] = useState(() => weekStart());
+  const [selectedWeek, setSelectedWeek] = useState(currentWeek);
+  useEffect(() => {
+    if (!state.roadmapPlans[currentWeek]) dispatch({ type: "roadmap/create", week: currentWeek });
+  }, [currentWeek, state.roadmapPlans, dispatch]);
+  const plan = state.roadmapPlans[selectedWeek] ?? buildWeeklyPlan(state, selectedWeek);
+  const weeks = [...new Set([currentWeek, ...Object.keys(state.roadmapPlans)])].sort().reverse();
+  const statusLabels = { pending: t("Chưa làm", "To do"), done: t("Đã làm", "Done"), saved: t("Đã lưu", "Saved"), skipped: t("Bỏ qua", "Skipped") };
+  const saved = Object.entries(state.practiceStatuses).filter(([, status]) => status === "saved").flatMap(([key]) => {
+    for (const submission of state.submissions) {
+      const finding = submission.evaluation.findings.find((f) => `${submission.id}:${f.id}` === key);
+      if (finding) return [{ key, submission, finding }];
+    }
+    return [];
+  });
   return (
     <div className="container page-body">
-      <PageIntro
-        eyebrow="ÍT HƠN, NHƯNG CÓ CHỦ ĐÍCH"
-        title="Chỉ cần rõ bước tiếp theo."
-        description="Một chu kỳ nhỏ nối bài viết, phản hồi, bài luyện và lần áp dụng mới. Bạn chủ động chọn nhịp học."
-      />
+      <PageIntro eyebrow={t("KẾ HOẠCH LUYỆN TẬP", "YOUR PRACTICE PLAN")} title={t("Lộ trình tuần của bạn", "Your weekly learning plan")} description={t("Chọn hoạt động phù hợp từ bài viết và các điểm cần tự rà soát. Hoàn thành bài luyện chưa đồng nghĩa đã thành thạo kỹ năng.", "Choose activities from your writing and feedback. Completing practice does not prove skill mastery.")} />
+      <div className="filter-bar">
+        <label htmlFor="plan-week">{t("Tuần bắt đầu", "Week beginning")}</label>
+        <select id="plan-week" className="input filter-select" value={selectedWeek} onChange={(e) => setSelectedWeek(e.target.value)}>{weeks.map((week) => <option key={week} value={week}>{week}{week === currentWeek ? t(" · Tuần này", " · This week") : ""}</option>)}</select>
+        <Badge tone="green">{t("Mục tiêu", "Target")} {plan.targetBand.toFixed(1)}</Badge>
+        {selectedWeek === currentWeek && <Button variant="secondary" onClick={() => dispatch({ type: "roadmap/create", week: currentWeek, regenerate: true })}><RotateCcw size={15} />{t("Cập nhật kế hoạch", "Update plan")}</Button>}
+      </div>
+      {plan.targetBand !== state.profile.targetBand && selectedWeek === currentWeek && <p className="inline-warning mb-5" role="status">{t("Bạn đã đổi band mục tiêu. Cập nhật kế hoạch để dùng mục tiêu mới; hoạt động đã hoàn thành vẫn được giữ.", "Your target changed. Update the plan to use it; completed activities will be kept.")}</p>}
+      {storageError && <p className="inline-warning mb-5" role="alert">{storageError}</p>}
       <div className="plan-layout">
-        <section className="plan-steps">
-          {steps.map((step, i) => (
-            <article
-              className={`plan-step panel ${step.done ? "done" : ""}`}
-              key={step.title}
-            >
-              <div className="plan-number">
-                {step.done ? <Check size={21} /> : `0${i + 1}`}
-              </div>
+        <section className="plan-steps" aria-label={t("Hoạt động trong tuần", "Weekly activities")}>
+          {plan.activities.map((activity, i) => {
+            const submission = state.submissions.find((s) => s.id === activity.submissionId);
+            const finding = submission?.evaluation.findings.find((f) => f.id === activity.findingId);
+            const unavailable = activity.kind === "practice" && !finding;
+            const status = activityStatus(state, activity, selectedWeek);
+            const title = activity.kind === "write" ? t("Viết một bài Task 2", "Write a Task 2 essay") : activity.kind === "guide" ? t("Hiểu bốn tiêu chí chấm", "Understand the four criteria") : finding ? t(exercises[finding.skill].title, `Practice ${finding.criterion}`) : t("Bài luyện không còn khả dụng", "Practice is no longer available");
+            const href = activity.kind === "write" ? state.draft ? "/workspace" : "/library" : activity.kind === "guide" ? "/guide" : `/practice?submission=${activity.submissionId}&finding=${activity.findingId}`;
+            return <article className={`plan-step panel ${status === "done" ? "done" : ""}`} key={activity.id}>
+              <div className="plan-number">{status === "done" ? <Check size={21} /> : String(i + 1).padStart(2, "0")}</div>
               <div className="plan-step-content">
-                <div className="flex flex-wrap items-center gap-3 mb-3">
-                  <span className="eyebrow">BƯỚC {i + 1}</span>
-                  <span className="text-xs muted flex items-center gap-1">
-                    <Clock3 size={12} />
-                    {step.time}
-                  </span>
-                  {step.done && <Badge tone="green">Đã có hoạt động</Badge>}
-                </div>
-                <h2>{step.title}</h2>
-                <p className="muted mt-3">{step.text}</p>
-                <p className="step-reason">
-                  <Info size={14} />
-                  {step.reason}
-                </p>
-                <Link href={step.href} className="text-link">
-                  {step.cta}
-                  <ArrowRight size={15} />
-                </Link>
+                <div className="flex items-center flex-wrap gap-3 mb-3"><Badge tone={status === "done" ? "green" : "neutral"}>{statusLabels[status]}</Badge><span className="text-xs muted flex gap-1 items-center"><Clock3 size={13} />{activity.kind === "write" ? t("40 phút", "40 minutes") : t("Khoảng 5 phút", "About 5 minutes")}</span></div>
+                <h2>{title}</h2>
+                <p className="step-reason"><Info size={15} />{finding ? t(`Từ nhận xét: ${finding.title}`, `Based on your ${finding.criterion} feedback`) : t("Tạo điểm bắt đầu cho chu kỳ viết, đọc phản hồi, luyện và áp dụng lại.", "Start a cycle of writing, feedback, practice and application.")}</p>
+                {!unavailable && <Link className="text-link" href={href}>{status === "done" ? t("Xem lại", "Review") : t("Bắt đầu hoạt động", "Start activity")}<ArrowRight size={15} /></Link>}
               </div>
-              <step.icon
-                className="plan-step-icon"
-                size={23}
-                strokeWidth={1.5}
-              />
-            </article>
-          ))}
+              <PenLine className="plan-step-icon" size={22} />
+            </article>;
+          })}
         </section>
         <aside className="plan-aside">
-          <div className="plan-goal">
-            <span className="eyebrow">ĐÍCH ĐẾN CỦA BẠN</span>
-            <div className="plan-band">
-              {state.profile.targetBand.toFixed(1)}
-              <span>Band mục tiêu</span>
-            </div>
-            <p>
-              Mục tiêu định hướng việc học. Chất lượng từng bài và khả năng tự
-              áp dụng mới là điều cần quan sát.
-            </p>
-          </div>
-          <div className="panel p-6 mt-5">
-            <p className="eyebrow">TRỌNG TÂM GỢI Ý</p>
-            <h3 className="mt-3">
-              {finding
-                ? criteria[finding.criterion].short
-                : "Bắt đầu từ một bài viết"}
-            </h3>
-            <p className="muted mt-3 text-sm">
-              {finding?.action ?? "Hãy viết một bài để có điểm bắt đầu cụ thể."}
-            </p>
-            <div className="notice mt-5">
-              <Info size={17} />
-              <p>
-                Lộ trình dựa trên bài gần nhất và hoạt động đã lưu. Chưa có mô
-                hình tự động xác định mức thành thạo.
-              </p>
-            </div>
-          </div>
+          <div className="plan-goal"><span className="eyebrow">{t("MỤC TIÊU TUẦN", "WEEKLY GOAL")}</span><div className="plan-band">{plan.targetBand.toFixed(1)}<span>{t("Band mục tiêu", "Target band")}</span></div><p>{t("Hoàn thành một bài viết và luyện các điểm cần rà soát. Kế hoạch là gợi ý; bạn chủ động chọn nhịp học.", "Complete an essay and practice the points you want to review. You choose your own pace.")}</p></div>
+          <div className="panel p-6 mt-5"><h2 className="text-lg">{t("Đã lưu để làm sau", "Saved for later")}</h2>{saved.length ? saved.map(({ key, submission, finding }) => <Link className="text-link mt-4" key={key} href={`/practice?submission=${submission.id}&finding=${finding.id}`}>{t(exercises[finding.skill].title, `Practice ${finding.criterion}`)}<ArrowRight size={14} /></Link>) : <p className="muted mt-3">{t("Chưa có bài luyện đã lưu.", "No saved activities yet.")}</p>}<p className="muted text-sm mt-5">{t("Kế hoạch và trạng thái được lưu trên trình duyệt này. Bản POC chưa đồng bộ nhiều thiết bị.", "Plans and activity statuses are saved in this browser. Cross-device sync is not available yet.")}</p></div>
         </aside>
       </div>
     </div>

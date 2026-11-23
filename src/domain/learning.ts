@@ -6,9 +6,13 @@ import {
   type PracticeAttempt,
   type Submission,
 } from "./models";
+import { activityStatus, buildWeeklyPlan, validWeek, weekStart } from "./roadmap";
 
 export type LearningAction =
   | { type: "draft/start"; draft: Draft }
+  | { type: "draft/archive" }
+  | { type: "draft/restore"; id: string }
+  | { type: "roadmap/create"; week: string; regenerate?: boolean }
   | {
       type: "draft/update";
       patch: Partial<Pick<Draft, "essay">>;
@@ -20,13 +24,15 @@ export type LearningAction =
   | { type: "submission/record"; submission: Submission; snapshot: Draft }
   | { type: "submission/delete"; id: string }
   | { type: "practice/draft"; key: string; response: string }
+  | { type: "practice/status"; key: string; status: "saved" | "skipped" }
   | { type: "practice/complete"; attempt: PracticeAttempt }
   | { type: "report/view"; id: string }
   | {
       type: "finding/vote";
       submissionId: string;
       findingId: string;
-      vote: "helpful" | "issue";
+      vote: "helpful" | "unhelpful" | "issue";
+      note?: string;
     }
   | { type: "bookmark/toggle"; promptId: string }
   | { type: "profile/update"; profile: LearningState["profile"] };
@@ -37,8 +43,25 @@ export function applyLearningAction(
 ): LearningState {
   const draft = state.draft;
   switch (action.type) {
+    case "roadmap/create": {
+      if (!validWeek(action.week) || (state.roadmapPlans[action.week] && !action.regenerate)) return state;
+      const plan = buildWeeklyPlan(state, action.week);
+      const completed = state.roadmapPlans[action.week]?.activities.filter((a) => activityStatus(state, a, action.week) === "done") ?? [];
+      plan.activities = [...completed, ...plan.activities.filter((a) => !completed.some((done) => done.id === a.id))];
+      return { ...state, roadmapPlans: { ...state.roadmapPlans, [action.week]: plan } };
+    }
     case "draft/start":
-      return { ...state, draft: action.draft };
+      return { ...state, draft: action.draft,
+        archivedDrafts: draft && draft.id !== action.draft.id
+          ? [draft, ...state.archivedDrafts.filter((item) => item.id !== draft.id)]
+          : state.archivedDrafts };
+    case "draft/archive":
+      return draft ? { ...state, draft: null, archivedDrafts: [draft, ...state.archivedDrafts.filter((item) => item.id !== draft.id)] } : state;
+    case "draft/restore": {
+      const saved = state.archivedDrafts.find((item) => item.id === action.id);
+      if (!saved || draft) return state;
+      return { ...state, draft: saved, archivedDrafts: state.archivedDrafts.filter((item) => item.id !== action.id) };
+    }
     case "draft/update":
       return draft
         ? {
@@ -108,6 +131,10 @@ export function applyLearningAction(
         ...state,
         exerciseDrafts: { ...state.exerciseDrafts, [action.key]: action.response },
       };
+    case "practice/status": {
+      const valid = state.submissions.some((s) => s.evaluation.findings.some((f) => `${s.id}:${f.id}` === action.key));
+      return valid ? { ...state, practiceStatuses: { ...state.practiceStatuses, [action.key]: action.status } } : state;
+    }
     case "practice/complete": {
       const attempt = action.attempt;
       const submission = state.submissions.find(
@@ -123,6 +150,15 @@ export function applyLearningAction(
       const key = `${attempt.submissionId}:${attempt.findingId}`;
       return {
         ...state,
+        roadmapPlans: Object.fromEntries(Object.entries(state.roadmapPlans).map(([week, plan]) => [week, {
+          ...plan,
+          activities: plan.activities.map((activity) => {
+            if (activity.kind !== "practice" || activity.completedAt) return activity;
+            const completed = [attempt, ...state.attempts].find((a) => a.submissionId === activity.submissionId && a.findingId === activity.findingId && weekStart(new Date(a.completedAt)) === week);
+            return completed ? { ...activity, completedAt: completed.completedAt } : activity;
+          }),
+        }])),
+        practiceStatuses: Object.fromEntries(Object.entries(state.practiceStatuses).filter(([statusKey]) => statusKey !== key)),
         exerciseDrafts: Object.fromEntries(
           Object.entries(state.exerciseDrafts).filter(
             ([draftKey]) => draftKey !== key,
@@ -145,6 +181,7 @@ export function applyLearningAction(
         : { ...state, reportViews: [...state.reportViews, action.id] };
     case "finding/vote":
       if (
+        (action.note?.length ?? 0) > 1000 ||
         !state.submissions.some(
           (s) =>
             s.id === action.submissionId &&
@@ -158,6 +195,9 @@ export function applyLearningAction(
           ...state.feedbackVotes,
           [`${action.submissionId}:${action.findingId}`]: action.vote,
         },
+        feedbackNotes: action.note !== undefined
+          ? { ...state.feedbackNotes, [`${action.submissionId}:${action.findingId}`]: action.note.trim() }
+          : state.feedbackNotes,
       };
     case "bookmark/toggle":
       return {
@@ -205,6 +245,9 @@ export function deleteSubmission(
         ([key]) => !key.startsWith(`${id}:`),
       ),
     ),
+    feedbackNotes: Object.fromEntries(Object.entries(state.feedbackNotes).filter(([key]) => !key.startsWith(`${id}:`))),
+    practiceStatuses: Object.fromEntries(Object.entries(state.practiceStatuses).filter(([key]) => !key.startsWith(`${id}:`))),
+    roadmapPlans: Object.fromEntries(Object.entries(state.roadmapPlans).map(([week, plan]) => [week, { ...plan, activities: plan.activities.filter((activity) => activity.submissionId !== id) }])),
     exerciseDrafts: Object.fromEntries(
       Object.entries(state.exerciseDrafts).filter(
         ([key]) => !key.startsWith(`${id}:`),

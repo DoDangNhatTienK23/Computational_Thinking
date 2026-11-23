@@ -14,10 +14,12 @@ import {
 import { prompts } from "@/data/prompts";
 import { criteria, questionTypes } from "@/domain/models";
 import { useLearning } from "@/components/learning-provider";
+import { useLocale } from "@/components/locale";
 import { Badge, Button, EmptyState, PageIntro } from "@/components/ui";
 
 export default function Library() {
   const { state, dispatch } = useLearning();
+  const { t } = useLocale();
   const [search, setSearch] = useState("");
   const [topic, setTopic] = useState("all");
   const [type, setType] = useState("all");
@@ -38,35 +40,34 @@ export default function Library() {
   return (
     <div className="container page-body">
       <PageIntro
-        eyebrow="MỘT ĐỀ MỚI, MỘT CƠ HỘI MỚI"
-        title="Bạn muốn viết về điều gì?"
-        description="Chọn một chủ đề để bắt đầu. Đề được biên soạn cho bản POC, không phải đề thi chính thức."
+        eyebrow={t("MỘT ĐỀ MỚI, MỘT CƠ HỘI MỚI", "A NEW PROMPT, A NEW OPPORTUNITY")}
+        title={t("Bạn muốn viết về điều gì?", "What would you like to write about?")}
+        description={t("Chọn một chủ đề để bắt đầu. Đề được biên soạn cho bản POC, không phải đề thi chính thức.", "Choose a topic to begin. These prompts were authored for the POC and are not official exam questions.")}
       >
         <div className="library-count">
           <strong>{prompts.length.toString().padStart(2, "0")}</strong>
           <span>
-            đề Task 2<br />
-            sẵn sàng để khám phá
+            {t("đề Task 2", "Task 2 prompts")}<br />
+            {t("sẵn sàng để khám phá", "ready to explore")}
           </span>
         </div>
       </PageIntro>
       <div className="library-feature">
         <div>
-          <Badge tone="green">ĐỀ GỢI Ý · TASK RESPONSE</Badge>
+          <Badge tone="green">{t("ĐỀ GỢI Ý · TASK RESPONSE", "FEATURED PROMPT · TASK RESPONSE")}</Badge>
           <h2>
-            AI có thể dạy học.
+            {t("AI có thể dạy học.", "AI can teach.")}
             <br />
-            <span>Nhưng có thể thay thế giáo viên?</span>
+            <span>{t("Nhưng có thể thay thế giáo viên?", "But can it replace teachers?")}</span>
           </h2>
           <p>
-            Thử nhìn một vấn đề từ hai phía, rồi xây dựng lập trường của riêng
-            bạn.
+            {t("Thử nhìn một vấn đề từ hai phía, rồi xây dựng lập trường của riêng bạn.", "Explore both sides of an issue, then build your own position.")}
           </p>
           <Link
             href="/workspace?prompt=education-ai"
             className="btn btn-primary"
           >
-            Viết về chủ đề này <ArrowRight size={16} />
+            {t("Viết về chủ đề này", "Write about this topic")} <ArrowRight size={16} />
           </Link>
         </div>
         <div className="feature-illustration" aria-hidden="true">
@@ -93,30 +94,30 @@ export default function Library() {
         <div className="search-field">
           <Search size={18} />
           <input
-            aria-label="Tìm kiếm đề"
-            placeholder="Tìm chủ đề, từ khóa…"
+            aria-label={t("Tìm kiếm đề", "Search prompts")}
+            placeholder={t("Tìm chủ đề, từ khóa…", "Search topics or keywords…")}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
         </div>
         <select
-          aria-label="Lọc chủ đề"
+          aria-label={t("Lọc chủ đề", "Filter by topic")}
           className="input filter-select"
           value={topic}
           onChange={(e) => setTopic(e.target.value)}
         >
-          <option value="all">Tất cả chủ đề</option>
+          <option value="all">{t("Tất cả chủ đề", "All topics")}</option>
           {[...new Set(prompts.map((p) => p.topic))].map((t) => (
             <option key={t}>{t}</option>
           ))}
         </select>
         <select
-          aria-label="Lọc dạng đề"
+          aria-label={t("Lọc dạng đề", "Filter by question type")}
           className="input filter-select"
           value={type}
           onChange={(e) => setType(e.target.value)}
         >
-          <option value="all">Tất cả dạng đề</option>
+          <option value="all">{t("Tất cả dạng đề", "All question types")}</option>
           {questionTypes.map((t) => (
             <option key={t}>{t}</option>
           ))}
@@ -126,12 +127,11 @@ export default function Library() {
           onClick={() => setSavedOnly((v) => !v)}
           aria-pressed={savedOnly}
         >
-          <Bookmark size={16} fill={savedOnly ? "currentColor" : "none"} /> Đã
-          lưu ({state.bookmarks.length})
+          <Bookmark size={16} fill={savedOnly ? "currentColor" : "none"} /> {t("Đã lưu", "Saved")} ({state.bookmarks.length})
         </button>
       </div>
       <div className="flex items-center justify-between gap-3 mb-5">
-        <p className="muted text-sm">{filtered.length} đề phù hợp</p>
+        <p className="muted text-sm">{filtered.length} {t("đề phù hợp", "matching prompts")}</p>
         <Button
           variant="ghost"
           disabled={!filtered.length}
@@ -148,7 +148,7 @@ export default function Library() {
             window.location.assign(`/workspace?prompt=${prompt.id}`);
           }}
         >
-          <Shuffle size={15} /> Chọn ngẫu nhiên
+          <Shuffle size={15} /> {t("Chọn ngẫu nhiên", "Pick a random prompt")}
         </Button>
       </div>
       {filtered.length ? (
@@ -160,8 +160,8 @@ export default function Library() {
                 <button
                   aria-label={
                     state.bookmarks.includes(p.id)
-                      ? `Bỏ lưu ${p.title}`
-                      : `Lưu ${p.title}`
+                      ? `${t("Bỏ lưu", "Unsave")} ${p.title}`
+                      : `${t("Lưu", "Save")} ${p.title}`
                   }
                   aria-pressed={state.bookmarks.includes(p.id)}
                   className={`icon-button ${state.bookmarks.includes(p.id) ? "green-text" : "muted"}`}
@@ -187,14 +187,14 @@ export default function Library() {
               </p>
               <div className="prompt-card-footer">
                 <span>
-                  <Clock3 size={13} /> 40 phút
+                  <Clock3 size={13} /> {p.minutes} {t("phút", "minutes")}
                 </span>
                 <Link href={`/workspace?prompt=${p.id}`} className="text-link">
-                  Bắt đầu viết <ArrowUpRight size={16} />
+                  {t("Bắt đầu viết", "Start writing")} <ArrowUpRight size={16} />
                 </Link>
               </div>
               <div className="prompt-focus">
-                Góc luyện gợi ý: {criteria[p.focus].short}
+                {t("Góc luyện gợi ý:", "Suggested focus:")} {t(criteria[p.focus].short, criteria[p.focus].name)}
               </div>
             </article>
           ))}
@@ -202,8 +202,8 @@ export default function Library() {
       ) : (
         <div className="panel">
           <EmptyState
-            title="Chưa tìm thấy đề phù hợp"
-            description="Thử một từ khóa khác hoặc nới bộ lọc để khám phá thêm."
+            title={t("Chưa tìm thấy đề phù hợp", "No matching prompts")}
+            description={t("Thử một từ khóa khác hoặc nới bộ lọc để khám phá thêm.", "Try another keyword or broaden the filters.")}
           />
           <div className="text-center pb-8">
             <Button
@@ -215,7 +215,7 @@ export default function Library() {
                 setSavedOnly(false);
               }}
             >
-              <FilterX size={16} /> Xóa bộ lọc
+              <FilterX size={16} /> {t("Xóa bộ lọc", "Reset filters")}
             </Button>
           </div>
         </div>

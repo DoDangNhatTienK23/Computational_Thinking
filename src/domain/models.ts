@@ -63,6 +63,9 @@ export const draftSchema = z.object({
   revisionOf: z.string().optional(),
 });
 export type Draft = z.infer<typeof draftSchema>;
+export function draftsConflict(local: Draft | null, incoming: Draft | null): boolean {
+  return !!local?.essay && (local.id !== incoming?.id || local.essay !== incoming.essay);
+}
 export const findingSchema = z.object({
   id: z.string(),
   criterion: z.enum(criterionIds),
@@ -109,18 +112,38 @@ export const practiceAttemptSchema = z.object({
   checks: z.array(z.boolean()).length(3),
 });
 export type PracticeAttempt = z.infer<typeof practiceAttemptSchema>;
+export const weeklyActivitySchema = z.object({
+  id: z.string(),
+  kind: z.enum(["write", "practice", "guide"]),
+  submissionId: z.string().optional(),
+  findingId: z.string().optional(),
+  completedAt: z.string().datetime().optional(),
+});
+export type WeeklyActivity = z.infer<typeof weeklyActivitySchema>;
+export const weeklyPlanSchema = z.object({
+  week: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  targetBand: z.number().min(4).max(9).multipleOf(0.5),
+  activities: z.array(weeklyActivitySchema),
+});
+export type WeeklyPlan = z.infer<typeof weeklyPlanSchema>;
 export const stateSchema = z.object({
   version: z.literal(1),
   profile: z.object({
     name: z.string().min(1).max(60),
-    targetBand: z.number().min(5).max(9).multipleOf(0.5),
+    targetBand: z.number().min(4).max(9).multipleOf(0.5),
     examDate: z.string().regex(/^$|^\d{4}-\d{2}-\d{2}$/),
+    language: z.enum(["vi", "en"]).default("vi"),
+    privateProfile: z.boolean().default(true),
   }),
   draft: draftSchema.nullable(),
   submissions: z.array(submissionSchema),
   attempts: z.array(practiceAttemptSchema),
   bookmarks: z.array(z.string()),
-  feedbackVotes: z.record(z.string(), z.enum(["helpful", "issue"])),
+  feedbackVotes: z.record(z.string(), z.enum(["helpful", "unhelpful", "issue"])),
+  feedbackNotes: z.record(z.string(), z.string().max(1000)).default({}),
+  practiceStatuses: z.record(z.string(), z.enum(["saved", "skipped"])).default({}),
+  archivedDrafts: z.array(draftSchema).default([]),
+  roadmapPlans: z.record(z.string(), weeklyPlanSchema).default({}),
   exerciseDrafts: z.record(z.string(), z.string().max(10000)).default({}),
   reportViews: z.array(z.string()).default([]),
 });

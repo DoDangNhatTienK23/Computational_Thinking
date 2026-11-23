@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { criterionIds, type Submission } from "@/domain/models";
 import { Badge } from "./ui";
+import { useLocale } from "./locale";
 
 const colors = ["#006c49", "#a77c36", "#718bb4", "#a88eba"];
 export function ProgressChart({
@@ -11,28 +12,32 @@ export function ProgressChart({
   submissions: Submission[];
   target: number;
 }) {
+  const { t, language } = useLocale();
   const [view, setView] = useState("overall");
-  const data = [...submissions]
+  const personal = submissions.filter((s) => !s.isDemo && s.evaluation.overall !== null);
+  const isSample = personal.length === 0;
+  const source = isSample ? submissions.filter((s) => s.isDemo) : personal;
+  const data = [...source]
     .filter(
       (s) =>
         s.evaluation.overall !== null &&
         (view !== "timed" || s.mode === "exam"),
     )
-    .reverse();
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   const x = (i: number) =>
     data.length <= 1 ? 370 : 55 + (i * 625) / (data.length - 1);
-  const y = (score: number) => 232 - ((score - 4) / 5) * 205;
+  const y = (score: number) => 232 - (score / 9) * 205;
   return (
     <>
       <div className="chart-toolbar">
         <Badge tone="neutral">
-          {data.length} bài mẫu · Không phải tiến bộ của bạn
+          {data.length} {isSample ? t("bài mẫu · Không phải tiến bộ của bạn", "sample essays · Not your progress") : t("bài của bạn · Band ước lượng, có thể sai", "your essays · Estimated bands, may be wrong")}
         </Badge>
-        <div className="segmented" aria-label="Chọn biểu đồ">
+        <div className="segmented" aria-label={t("Chọn biểu đồ", "Choose chart")}>
           {[
-            ["overall", "Tổng quan"],
-            ["criteria", "Tiêu chí"],
-            ["timed", "Thi thử"],
+            ["overall", t("Tổng quan", "Overall")],
+            ["criteria", t("Tiêu chí", "Criteria")],
+            ["timed", t("Thi thử", "Timed")],
           ].map(([key, label]) => (
             <button
               key={key}
@@ -45,11 +50,12 @@ export function ProgressChart({
           ))}
         </div>
       </div>
+      {data.length < 3 && <p className="muted text-sm mb-3" role="status">{data.length === 0 ? t("Chưa có bài được chấm trong chế độ này.", "No scored essays in this mode yet.") : t("Chưa đủ dữ liệu để thấy xu hướng (cần ít nhất 3 bài).", "Not enough data to see a trend (at least 3 essays needed).")}</p>}
       <div className="chart-wrap">
         <svg
           viewBox="0 0 720 280"
           role="img"
-          aria-label={`Biểu đồ minh họa ${data.length} bài mẫu. Mục tiêu ${target}. ${data.map((s, i) => `Bài mẫu ${i + 1}: ${s.evaluation.overall}`).join(". ")}`}
+          aria-label={`${isSample ? t("Biểu đồ mẫu", "Sample chart") : t("Lịch sử điểm ước lượng của bạn", "Your estimated score history")}. ${t("Mục tiêu", "Target")} ${target}. ${data.map((s) => `${new Date(s.createdAt).toLocaleDateString(language === "vi" ? "vi-VN" : "en-GB")}: ${s.evaluation.overall}`).join(". ")}`}
         >
           <defs>
             <linearGradient id="chart-fill" x1="0" x2="0" y1="0" y2="1">
@@ -57,7 +63,7 @@ export function ProgressChart({
               <stop offset="100%" stopColor="#1bac82" stopOpacity="0" />
             </linearGradient>
           </defs>
-          {[4, 5, 6, 7, 8, 9].map((v) => (
+          {[0, 3, 5, 7, 9].map((v) => (
             <g key={v}>
               <line
                 x1="55"
@@ -86,11 +92,11 @@ export function ProgressChart({
             textAnchor="end"
             className="chart-target"
           >
-            Mục tiêu {target.toFixed(1)}
+            {t("Mục tiêu", "Target")} {target.toFixed(1)}
           </text>
           {data.length > 0 && view !== "criteria" && (
             <path
-              d={`M ${x(0)} ${y(4)} ${data.map((s, i) => `L ${x(i)} ${y(s.evaluation.overall!)}`).join(" ")} L ${x(data.length - 1)} ${y(4)} Z`}
+              d={`M ${x(0)} ${y(0)} ${data.map((s, i) => `L ${x(i)} ${y(s.evaluation.overall!)}`).join(" ")} L ${x(data.length - 1)} ${y(0)} Z`}
               fill="url(#chart-fill)"
             />
           )}
@@ -99,10 +105,10 @@ export function ProgressChart({
               <g key={key}>
                 <polyline
                   points={data
-                    .map(
-                      (s, i) =>
-                        `${x(i)},${y(key === "overall" ? s.evaluation.overall! : s.evaluation.scores[key]!)}`,
-                    )
+                    .flatMap((s, i) => {
+                      const score = key === "overall" ? s.evaluation.overall : s.evaluation.scores[key];
+                      return score === null ? [] : [`${x(i)},${y(score)}`];
+                    })
                     .join(" ")}
                   fill="none"
                   stroke={colors[ki]}
@@ -110,15 +116,13 @@ export function ProgressChart({
                   strokeLinejoin="round"
                   strokeLinecap="round"
                 />
-                {data.map((s, i) => (
+                {data.map((s, i) => {
+                  const score = key === "overall" ? s.evaluation.overall : s.evaluation.scores[key];
+                  return score === null ? null : (
                   <circle
                     key={s.id}
                     cx={x(i)}
-                    cy={y(
-                      key === "overall"
-                        ? s.evaluation.overall!
-                        : s.evaluation.scores[key]!,
-                    )}
+                    cy={y(score)}
                     r="4.5"
                     fill="white"
                     stroke={colors[ki]}
@@ -131,7 +135,7 @@ export function ProgressChart({
                         : s.evaluation.scores[key]}
                     </title>
                   </circle>
-                ))}
+                ); })}
               </g>
             ),
           )}
@@ -143,7 +147,7 @@ export function ProgressChart({
               textAnchor="middle"
               className="chart-axis"
             >
-              Bài mẫu {i + 1}
+              {isSample ? `${t("Mẫu", "Sample")} ${i + 1}` : new Date(s.createdAt).toLocaleDateString(language === "vi" ? "vi-VN" : "en-GB", { day: "2-digit", month: "2-digit" })}
             </text>
           ))}
         </svg>

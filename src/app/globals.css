@@ -1309,6 +1309,14 @@ svg {
   font-size: 8px;
   color: #919c94;
 }
+.habit-stats.skill-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+  gap: 20px;
+}
+.habit-stats.skill-stats span {
+  font-size: 12px;
+}
 .drill-teaser {
   background: #f2f2fc;
   border: 1px solid #ececf6;

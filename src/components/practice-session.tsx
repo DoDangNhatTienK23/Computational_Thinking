@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import {
   ArrowLeft,
@@ -15,7 +15,8 @@ import {
   Lightbulb,
 } from "lucide-react";
 import { useLearning } from "./learning-provider";
-import { Badge, Button, EmptyState } from "./ui";
+import { useLocale } from "./locale";
+import { Badge, Button, EmptyState, Modal } from "./ui";
 import { exercises } from "@/data/exercises";
 import { countWords, criteria } from "@/domain/models";
 import { practiceSessionState } from "@/domain/learning";
@@ -27,6 +28,8 @@ export function PracticeSession() {
 function PracticeSessionContent() {
   const params = useSearchParams();
   const { state, dispatch, storageError } = useLearning();
+  const { t } = useLocale();
+  const router = useRouter();
   const submissionId = params.get("submission");
   const submission = state.submissions.find((s) => s.id === submissionId);
   const finding =
@@ -45,6 +48,7 @@ function PracticeSessionContent() {
   const [showExample, setShowExample] = useState(false);
   const [complete, setComplete] = useState(session.complete);
   const [saveError, setSaveError] = useState("");
+  const [pendingStatus, setPendingStatus] = useState<"saved" | "skipped" | null>(null);
   function changeResponse(value: string) {
     setResponse(value);
     setChecks([false, false, false]);
@@ -55,16 +59,25 @@ function PracticeSessionContent() {
       <div className="container page-body">
         <div className="panel">
           <EmptyState
-            title="Chọn một điểm để luyện trước nhé"
-            description="Mở một báo cáo, đọc dẫn chứng và chọn “Luyện điểm này” để nhận bài tập phù hợp."
+            title={t("Chọn một điểm để luyện trước nhé", "Choose a point to practise first")}
+            description={t("Mở một báo cáo, đọc dẫn chứng và chọn “Luyện điểm này” để nhận bài tập phù hợp.", "Open a report, read the evidence and choose Practise this point to open the matching exercise.")}
             href="/reports"
-            label="Mở báo cáo phản hồi"
+            label={t("Mở báo cáo phản hồi", "Open a feedback report")}
           />
         </div>
       </div>
     );
   const exercise = exercises[finding.skill];
   const enough = countWords(response) >= 15;
+  function saveStatus() {
+    if (!pendingStatus) return;
+    const saved = dispatch({ type: "practice/status", key: draftKey, status: pendingStatus });
+    if (!saved) {
+      setSaveError(t("Chưa lưu được trạng thái trên thiết bị. Câu trả lời vẫn ở trong tab này; hãy thử lại.", "The status could not be saved on this device. Your answer is still in this tab; please try again."));
+      return;
+    }
+    router.push("/plan");
+  }
   function finish() {
     if (!enough || !checks.every(Boolean) || !submission || !finding) return;
     const saved = dispatch({
@@ -80,7 +93,7 @@ function PracticeSessionContent() {
     });
     if (!saved) {
       setSaveError(
-        "Bài luyện đang được giữ trong tab này, chưa lưu trên thiết bị. Hãy xuất bản sao hoặc thử lại.",
+        t("Bài luyện đang được giữ trong tab này, chưa lưu trên thiết bị. Hãy xuất bản sao hoặc thử lại.", "Your practice is held in this tab but was not saved on the device. Export a backup or try again."),
       );
       return;
     }
@@ -90,15 +103,16 @@ function PracticeSessionContent() {
   return (
     <div className="container page-body practice-page">
       <Link href={`/reports/${submission.id}`} className="back-link">
-        <ArrowLeft size={15} /> Trở lại dẫn chứng trong bài
+        <ArrowLeft size={15} /> {t("Trở lại dẫn chứng trong bài", "Back to the essay evidence")}
       </Link>
       <div className="practice-intro">
         <div className="flex items-center justify-center gap-2">
           <Badge tone="green">{criteria[finding.criterion].name}</Badge>
           <Badge>
-            <Clock3 size={12} /> Khoảng 5 phút
+            <Clock3 size={12} /> {t("Khoảng 5 phút", "About 5 minutes")}
           </Badge>
-          {submission.isDemo && <Badge tone="amber">Từ bài mẫu</Badge>}
+          {submission.isDemo && <Badge tone="amber">{t("Từ bài mẫu", "From a sample essay")}</Badge>}
+          {!complete && state.practiceStatuses[draftKey] && <Badge>{state.practiceStatuses[draftKey] === "saved" ? t("Đã lưu để làm sau", "Saved for later") : t("Đã bỏ qua", "Skipped")}</Badge>}
         </div>
         <h1>{exercise.title}</h1>
         <p>{exercise.intro}</p>
@@ -111,12 +125,10 @@ function PracticeSessionContent() {
           <span className="complete-icon">
             <CheckCircle2 size={36} strokeWidth={1.4} />
           </span>
-          <p className="eyebrow">MỘT BƯỚC NHỎ ĐÃ HOÀN THÀNH</p>
-          <h2>Bạn đã tự làm, tự đọc và tự rà soát.</h2>
+          <p className="eyebrow">{t("MỘT BƯỚC NHỎ ĐÃ HOÀN THÀNH", "ONE SMALL STEP COMPLETED")}</p>
+          <h2>{t("Bạn đã tự làm, tự đọc và tự rà soát.", "You wrote, read and reviewed your own answer.")}</h2>
           <p className="muted">
-            Hoàn thành bài luyện ghi nhận nỗ lực của bạn. Chất lượng và khả năng
-            áp dụng cần được kiểm tra thêm, chưa đồng nghĩa kỹ năng đã thành
-            thạo.
+            {t("Hoàn thành bài luyện ghi nhận nỗ lực của bạn. Chất lượng và khả năng áp dụng cần được kiểm tra thêm, chưa đồng nghĩa kỹ năng đã thành thạo.", "Completing a practice records your effort. Quality and transfer need further checks; completion does not establish skill mastery.")}
           </p>
           <div className="completed-response essay-font" lang="en">
             {response}
@@ -124,7 +136,7 @@ function PracticeSessionContent() {
           <div className="transfer-card">
             <Lightbulb size={21} />
             <div>
-              <strong>Thử trên một tình huống mới, không xem gợi ý</strong>
+              <strong>{t("Thử trên một tình huống mới, không xem gợi ý", "Try a new situation without hints")}</strong>
               <p lang="en">{exercise.transferPrompt}</p>
             </div>
           </div>
@@ -133,13 +145,13 @@ function PracticeSessionContent() {
               href={`/workspace?prompt=${submission.promptId}&revision=${submission.id}`}
               className="btn btn-primary"
             >
-              <PenLine size={16} /> Áp dụng để tự sửa bài
+              <PenLine size={16} /> {t("Áp dụng để tự sửa bài", "Apply it in your revision")}
             </Link>
             <Link href="/library" className="btn btn-secondary">
-              Thử với một đề mới <ArrowRight size={16} />
+              {t("Thử với một đề mới", "Try a new prompt")} <ArrowRight size={16} />
             </Link>
             <Button variant="ghost" onClick={() => setComplete(false)}>
-              Luyện lại
+              {t("Luyện lại", "Practise again")}
             </Button>
           </div>
         </div>
@@ -147,7 +159,7 @@ function PracticeSessionContent() {
         <div className="practice-grid">
           <aside>
             <div className="panel practice-context">
-              <span className="eyebrow">VÌ SAO BẠN LUYỆN ĐIỀU NÀY?</span>
+              <span className="eyebrow">{t("VÌ SAO BẠN LUYỆN ĐIỀU NÀY?", "WHY PRACTISE THIS?")}</span>
               <h3 className="mt-3 mb-4">{finding.title}</h3>
               <blockquote className="evidence-quote" lang="en">
                 <Quote size={17} />
@@ -156,7 +168,7 @@ function PracticeSessionContent() {
               <p className="muted mt-4">{finding.explanation}</p>
             </div>
             <div className="practice-steps">
-              <p className="eyebrow">BA BƯỚC ĐỂ THỬ</p>
+              <p className="eyebrow">{t("BA BƯỚC ĐỂ THỬ", "THREE STEPS TO TRY")}</p>
               {exercise.steps.map((step, i) => (
                 <div key={step}>
                   <span>{i + 1}</span>
@@ -167,11 +179,11 @@ function PracticeSessionContent() {
           </aside>
           <section className="panel practice-work">
             <div className="pane-label">
-              <PenLine size={15} /> ĐẾN LƯỢT BẠN{" "}
-              <span className="text-xs muted ml-auto">Viết bằng tiếng Anh</span>
+              <PenLine size={15} /> {t("ĐẾN LƯỢT BẠN", "YOUR TURN")}{" "}
+              <span className="text-xs muted ml-auto">{t("Viết bằng tiếng Anh", "Write in English")}</span>
             </div>
             <textarea
-              aria-label="Câu trả lời bài luyện"
+              aria-label={t("Câu trả lời bài luyện", "Practice response")}
               lang="en"
               className="practice-editor essay-font"
               placeholder={exercise.starter}
@@ -181,7 +193,7 @@ function PracticeSessionContent() {
             />
             <div className="flex justify-between items-center px-6 pb-5">
               <span className="text-xs muted">
-                {countWords(response)} từ · tối thiểu 15 từ để tự rà soát
+                {countWords(response)} {t("từ · tối thiểu 15 từ để tự rà soát", "words · at least 15 words for self-review")}
               </span>
               <button
                 className="text-link text-xs"
@@ -189,29 +201,32 @@ function PracticeSessionContent() {
                 aria-expanded={showExample}
               >
                 <Eye size={14} />
-                {showExample ? "Ẩn ví dụ" : "Xem một ví dụ khác"}
+                {showExample ? t("Ẩn ví dụ", "Hide example") : t("Xem một ví dụ khác", "See a different example")}
               </button>
             </div>
             {showExample && (
               <div className="exercise-example">
                 <span className="micro-label">
-                  VÍ DỤ MINH HỌA Ở CHỦ ĐỀ KHÁC
+                  {t("VÍ DỤ MINH HỌA Ở CHỦ ĐỀ KHÁC", "EXAMPLE FROM A DIFFERENT TOPIC")}
                 </span>
                 <p className="essay-font whitespace-pre-line" lang="en">
                   {exercise.example}
                 </p>
                 <span className="text-xs muted">
-                  Tham khảo cách phát triển ý; hãy tự viết nội dung của bạn.
+                  {t("Tham khảo cách phát triển ý; hãy tự viết nội dung của bạn.", "Use this to understand development, then write your own content.")}
                 </span>
               </div>
             )}
+            <div className="flex flex-wrap justify-end gap-3 px-6 pb-5">
+              <Button variant="secondary" onClick={() => { setSaveError(""); setPendingStatus("saved"); }}>{t("Lưu để làm sau", "Save for later")}</Button>
+              <Button variant="ghost" onClick={() => { setSaveError(""); setPendingStatus("skipped"); }}>{t("Bỏ qua", "Skip")}</Button>
+            </div>
             <div className="self-review">
               <h3>
-                <CheckCircle2 size={18} /> Tự đọc lại trước khi hoàn thành
+                <CheckCircle2 size={18} /> {t("Tự đọc lại trước khi hoàn thành", "Review your answer before finishing")}
               </h3>
               <p className="muted text-sm mb-4">
-                Đây là tự đánh giá theo hướng dẫn, không phải kết quả chấm tự
-                động.
+                {t("Đây là tự đánh giá theo hướng dẫn, không phải kết quả chấm tự động.", "This is guided self-review, not an automated assessment.")}
               </p>
               {exercise.checklist.map((item, i) => (
                 <label key={item} className="checklist-item">
@@ -240,12 +255,19 @@ function PracticeSessionContent() {
                 className="w-full mt-6"
               >
                 <Check size={16} />
-                Hoàn thành & chọn bước tiếp theo
+                {t("Hoàn thành & chọn bước tiếp theo", "Finish & choose your next step")}
               </Button>
             </div>
           </section>
         </div>
       )}
+      <Modal open={pendingStatus !== null} onClose={() => setPendingStatus(null)} title={pendingStatus === "saved" ? t("Lưu bài luyện để làm sau?", "Save this practice for later?") : t("Bỏ qua bài luyện này?", "Skip this practice?")}>
+        <p className="muted">{pendingStatus === "saved"
+          ? t("Bài luyện và câu trả lời nháp sẽ được giữ trên thiết bị này. Bạn sẽ trở về lộ trình để tiếp tục sau.", "This practice and your draft answer will be kept on this device. You will return to your plan to continue later.")
+          : t("Bài luyện sẽ được đánh dấu bỏ qua trong lộ trình. Câu trả lời nháp vẫn được giữ; bạn có thể mở lại sau.", "This practice will be marked skipped in your plan. Your draft answer is kept so you can reopen it later.")}</p>
+        {saveError && <p className="inline-warning mt-3" role="alert">{saveError}</p>}
+        <div className="flex justify-end gap-3 mt-6"><Button variant="secondary" onClick={() => setPendingStatus(null)}>{t("Tiếp tục làm", "Keep practising")}</Button><Button onClick={saveStatus}>{pendingStatus === "saved" ? t("Lưu và về lộ trình", "Save and return to plan") : t("Bỏ qua và về lộ trình", "Skip and return to plan")}</Button></div>
+      </Modal>
     </div>
   );
 }
