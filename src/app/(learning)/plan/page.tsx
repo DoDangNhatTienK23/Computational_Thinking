@@ -7,6 +7,7 @@ import { useLearning } from "@/components/learning-provider";
 import { useLocale } from "@/components/locale";
 import { Badge, Button, PageIntro } from "@/components/ui";
 import { exercises } from "@/data/exercises";
+import { levels } from "@/domain/models";
 import { activityStatus, buildWeeklyPlan, weekStart } from "@/domain/roadmap";
 
 export default function Plan() {
@@ -50,7 +51,7 @@ export default function Plan() {
             return <article className={`plan-step panel ${status === "done" ? "done" : ""}`} key={activity.id}>
               <div className="plan-number">{status === "done" ? <Check size={21} /> : String(i + 1).padStart(2, "0")}</div>
               <div className="plan-step-content">
-                <div className="flex items-center flex-wrap gap-3 mb-3"><Badge tone={status === "done" ? "green" : "neutral"}>{statusLabels[status]}</Badge><span className="text-xs muted flex gap-1 items-center"><Clock3 size={13} />{activity.kind === "write" ? t("40 phút", "40 minutes") : t("Khoảng 5 phút", "About 5 minutes")}</span></div>
+                <div className="flex items-center flex-wrap gap-3 mb-3"><Badge tone={status === "done" ? "green" : "neutral"}>{statusLabels[status]}</Badge>{activity.level && <Badge>{t(`Mức ${levels[activity.level].name}`, `${levels[activity.level].nameEn} level`)}</Badge>}<span className="text-xs muted flex gap-1 items-center"><Clock3 size={13} />{activity.kind === "write" ? t("40 phút", "40 minutes") : t("Khoảng 5 phút", "About 5 minutes")}</span></div>
                 <h2>{title}</h2>
                 <p className="step-reason"><Info size={15} />{finding ? t(`Từ nhận xét: ${finding.title}`, `Based on your ${finding.criterion} feedback`) : t("Tạo điểm bắt đầu cho chu kỳ viết, đọc phản hồi, luyện và áp dụng lại.", "Start a cycle of writing, feedback, practice and application.")}</p>
                 {!unavailable && <Link className="text-link" href={href}>{status === "done" ? t("Xem lại", "Review") : t("Bắt đầu hoạt động", "Start activity")}<ArrowRight size={15} /></Link>}

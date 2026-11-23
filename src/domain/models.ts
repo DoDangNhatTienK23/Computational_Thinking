@@ -30,6 +30,16 @@ export const criteria: Record<
       "Kết hợp cấu trúc câu đa dạng với ngữ pháp và dấu câu chính xác.",
   },
 };
+export const levelIds = ["foundation", "developing", "advanced"] as const;
+export type LevelId = (typeof levelIds)[number];
+export const levels: Record<
+  LevelId,
+  { name: string; nameEn: string; bands: string; cefr: string }
+> = {
+  foundation: { name: "Nền tảng", nameEn: "Foundation", bands: "≤ 5.0", cefr: "A2–B1" },
+  developing: { name: "Phát triển", nameEn: "Developing", bands: "5.5–6.5", cefr: "B2" },
+  advanced: { name: "Nâng cao", nameEn: "Advanced", bands: "≥ 7.0", cefr: "C1+" },
+};
 export const questionTypes = [
   "Opinion",
   "Discussion",
@@ -75,6 +85,8 @@ export const findingSchema = z.object({
   action: z.string(),
   kind: z.enum(["observation", "reflection"]),
   skill: z.enum(["argument", "cohesion", "precision", "sentence"]),
+  /** Level the evaluator judged from the learner's own text for this point. */
+  level: z.enum(levelIds).optional(),
 });
 export type Finding = z.infer<typeof findingSchema>;
 export const evaluationSchema = z.object({
@@ -117,6 +129,7 @@ export const weeklyActivitySchema = z.object({
   kind: z.enum(["write", "practice", "guide"]),
   submissionId: z.string().optional(),
   findingId: z.string().optional(),
+  level: z.enum(levelIds).optional(),
   completedAt: z.string().datetime().optional(),
 });
 export type WeeklyActivity = z.infer<typeof weeklyActivitySchema>;
