@@ -1,3 +1,4 @@
+import { practiceLevel } from "./level";
 import type { LearningState, WeeklyActivity, WeeklyPlan } from "./models";
 
 export function weekStart(date = new Date()): string {
@@ -29,7 +30,7 @@ export function buildWeeklyPlan(state: LearningState, week: string): WeeklyPlan 
   const activities: WeeklyActivity[] = [{ id: "write", kind: "write" }];
   if (latest) {
     const findings = [...latest.evaluation.findings].sort((a, b) => Number(b.kind === "observation") - Number(a.kind === "observation"));
-    for (const finding of findings.slice(0, 3)) activities.push({ id: `${latest.id}:${finding.id}`, kind: "practice", submissionId: latest.id, findingId: finding.id });
+    for (const finding of findings.slice(0, 3)) activities.push({ id: `${latest.id}:${finding.id}`, kind: "practice", submissionId: latest.id, findingId: finding.id, level: practiceLevel(state, latest, finding).level });
   } else activities.push({ id: "guide", kind: "guide" });
   return { week, targetBand: state.profile.targetBand, activities };
 }

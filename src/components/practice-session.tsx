@@ -17,9 +17,10 @@ import {
 import { useLearning } from "./learning-provider";
 import { useLocale } from "./locale";
 import { Badge, Button, EmptyState, Modal } from "./ui";
-import { exercises } from "@/data/exercises";
-import { countWords, criteria } from "@/domain/models";
+import { exerciseFor } from "@/data/exercises";
+import { countWords, criteria, levels } from "@/domain/models";
 import { practiceSessionState } from "@/domain/learning";
+import { practiceLevel } from "@/domain/level";
 
 export function PracticeSession() {
   const params = useSearchParams();
@@ -67,7 +68,14 @@ function PracticeSessionContent() {
         </div>
       </div>
     );
-  const exercise = exercises[finding.skill];
+  const { level, source } = practiceLevel(state, submission, finding);
+  const exercise = exerciseFor(finding.skill, level);
+  const target = state.profile.targetBand.toFixed(1);
+  const levelReason = {
+    feedback: t("Mức luyện lấy theo nhận xét cho bài viết này.", "Level taken from the feedback on this essay."),
+    score: t(`Mức luyện dựa trên điểm ${finding.criterion} của bài viết này.`, `Level based on this essay's ${finding.criterion} score.`),
+    target: t(`Chưa có đánh giá trình độ; mức luyện dựa trên band mục tiêu ${target} của bạn.`, `No proficiency assessment yet; level based on your target band ${target}.`),
+  }[source];
   const enough = countWords(response) >= 15;
   function saveStatus() {
     if (!pendingStatus) return;
@@ -108,6 +116,7 @@ function PracticeSessionContent() {
       <div className="practice-intro">
         <div className="flex items-center justify-center gap-2">
           <Badge tone="green">{criteria[finding.criterion].name}</Badge>
+          <Badge>{t(`Mức ${levels[level].name}`, `${levels[level].nameEn} level`)}</Badge>
           <Badge>
             <Clock3 size={12} /> {t("Khoảng 5 phút", "About 5 minutes")}
           </Badge>
@@ -166,6 +175,7 @@ function PracticeSessionContent() {
                 <p>{finding.evidence}</p>
               </blockquote>
               <p className="muted mt-4">{finding.explanation}</p>
+              <p className="muted text-sm mt-3">{levelReason}</p>
             </div>
             <div className="practice-steps">
               <p className="eyebrow">{t("BA BƯỚC ĐỂ THỬ", "THREE STEPS TO TRY")}</p>
@@ -174,6 +184,20 @@ function PracticeSessionContent() {
                   <span>{i + 1}</span>
                   <p>{step}</p>
                 </div>
+              ))}
+            </div>
+            <div className="practice-steps">
+              <p className="eyebrow">{t("TRỌNG TÂM Ở MỨC NÀY", "FOCUS AT THIS LEVEL")}</p>
+              {exercise.focus.map((point, i) => (
+                <div key={point}>
+                  <span>{i + 1}</span>
+                  <p>{point}</p>
+                </div>
+              ))}
+              {exercise.references?.map((reference) => (
+                <a key={reference.url} className="text-link text-xs" href={reference.url} target="_blank" rel="noreferrer">
+                  {reference.label}
+                </a>
               ))}
             </div>
           </aside>
