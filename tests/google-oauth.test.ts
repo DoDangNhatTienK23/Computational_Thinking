@@ -3,12 +3,13 @@ import test from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createAuth } from "../src/auth/create-auth";
+import { memoryDatabase } from "./helpers/memory-database";
 import { AuthForm } from "../src/components/auth-form";
 
 const base = "http://localhost:3000";
 
 async function setupGoogle() {
-  const auth = createAuth({ database: undefined, baseURL: base, secret: "google-test-only-secret-58f907d52a11", google: { clientId: "test.apps.googleusercontent.com", clientSecret: "test-only" } });
+  const auth = createAuth({ database: memoryDatabase(), baseURL: base, secret: "google-test-only-secret-58f907d52a11", google: { clientId: "test.apps.googleusercontent.com", clientSecret: "test-only" } });
   const context = await auth.$context;
   const google = context.socialProviders.find((p) => p.id === "google")!;
   const identity = { sub: "synthetic-google-id", email: "google-user@example.test", name: "Google Learner", email_verified: true };

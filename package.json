@@ -10,14 +10,13 @@
     "test": "tsx --test tests/*.test.ts",
     "ai:serve": "node --env-file=.env.local scripts/start-local-ai.mjs",
     "ai:test": "node scripts/start-local-ai.mjs --test",
-    "db:up": "docker compose --env-file .env.local up -d database",
-    "db:migrate": "tsx --env-file=.env.local scripts/migrate-auth.ts"
+    "db:up": "docker compose --env-file .env.local up -d database"
   },
   "dependencies": {
     "better-auth": "^1.7.14",
     "harper.js": "^3.2.0",
     "lucide-react": "^0.577.0",
-    "next": "^16.2.0",
+    "next": "^16.4.6",
     "pg": "^8.23.1",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",

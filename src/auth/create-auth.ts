@@ -1,6 +1,12 @@
 import { betterAuth, type BetterAuthOptions } from "better-auth";
-import { username } from "better-auth/plugins";
 import { APIError, createAuthMiddleware } from "better-auth/api";
+
+// Tên bảng và cột khớp CSDL/schema.sql. Không tự chạy migration của Better Auth lên CSDL này.
+const timestamps = { createdAt: "created_at", updatedAt: "updated_at" };
+// Không lưu token của Google (quy tắc UC-GEN-01).
+const withoutTokens = <T extends Record<string, unknown>>(account: T) => ({
+  data: { ...account, accessToken: null, refreshToken: null, idToken: null },
+});
 
 export function createAuth(options: {
   database: BetterAuthOptions["database"];
@@ -14,19 +20,59 @@ export function createAuth(options: {
     secret: options.secret,
     baseURL: options.baseURL,
     onAPIError: { errorURL: new URL("/sign-in", options.baseURL).href },
+    advanced: { database: { generateId: "uuid" } },
     emailAndPassword: {
       enabled: true,
-      minPasswordLength: 12,
+      minPasswordLength: 8,
       maxPasswordLength: 128,
     },
     socialProviders: options.google ? { google: { ...options.google, disableImplicitSignUp: true } } : {},
-    account: { accountLinking: { disableImplicitLinking: true } },
+    user: {
+      modelName: "users",
+      fields: { name: "display_name", emailVerified: "email_verified", ...timestamps },
+      additionalFields: {
+        role: { type: "string", required: false, defaultValue: "learner", input: false },
+        status: { type: "string", required: false, defaultValue: "active", input: false },
+      },
+    },
+    session: {
+      modelName: "sessions",
+      fields: { userId: "user_id", expiresAt: "expires_at", ipAddress: "ip_address", userAgent: "user_agent", ...timestamps },
+    },
+    account: {
+      modelName: "accounts",
+      fields: {
+        userId: "user_id", accountId: "account_id", providerId: "provider_id",
+        accessToken: "access_token", refreshToken: "refresh_token", idToken: "id_token",
+        accessTokenExpiresAt: "access_token_expires_at", refreshTokenExpiresAt: "refresh_token_expires_at",
+        ...timestamps,
+      },
+      accountLinking: { disableImplicitLinking: true },
+    },
+    verification: { modelName: "verifications", fields: { expiresAt: "expires_at", ...timestamps } },
+    databaseHooks: {
+      account: {
+        create: { before: async (account) => withoutTokens(account) },
+        update: { before: async (account) => withoutTokens(account) },
+      },
+      session: {
+        create: {
+          // Tài khoản bị khóa hoặc đã xóa không được tạo phiên.
+          before: async (session, context) => {
+            const user = await context?.context.internalAdapter.findUserById(session.userId);
+            const status = (user as { status?: string } | null | undefined)?.status;
+            if (status && status !== "active")
+              throw new APIError("FORBIDDEN", { message: "Account is not available" });
+          },
+        },
+      },
+    },
     hooks: {
       before: createAuthMiddleware(async (context) => {
         const origin = context.headers?.get("origin");
         // Check explicit origins even before a session cookie exists.
         if (
-          ["/sign-in/username", "/sign-in/email", "/sign-up/email", "/sign-in/social"].includes(context.path) &&
+          ["/sign-in/email", "/sign-up/email", "/sign-in/social"].includes(context.path) &&
           origin && origin !== new URL(options.baseURL).origin
         )
           throw new APIError("FORBIDDEN", { message: "Invalid origin" });
@@ -46,12 +92,13 @@ export function createAuth(options: {
     rateLimit: {
       enabled: true,
       storage: "database",
+      modelName: "rate_limits",
+      fields: { lastRequest: "last_request" },
       customRules: {
-        "/sign-in/username": { window: 60, max: 5 },
-        "/sign-in/email": { window: 60, max: 5 },
+        // Đăng nhập không giới hạn (quyết định của nhóm); chỉ giới hạn đăng ký.
+        "/sign-in/email": false,
         "/sign-up/email": { window: 60, max: 5 },
       },
     },
-    plugins: [username()],
   });
 }

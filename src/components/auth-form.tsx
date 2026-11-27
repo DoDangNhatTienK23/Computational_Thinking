@@ -50,7 +50,7 @@ export function AuthForm({ mode, googleEnabled, returnTo, oauthError }: {
       if (result.error) {
         setError(signingUp
           ? "Không tạo được tài khoản. Kiểm tra email, tên hiển thị hoặc thử thông tin khác."
-          : "Email hoặc mật khẩu không đúng. Nếu đã thử nhiều lần, hãy đợi một phút rồi thử lại.");
+          : "Email hoặc mật khẩu không đúng.");
         return;
       }
       window.location.assign(signingUp ? "/?setup=profile" : returnTo);
@@ -113,8 +113,8 @@ export function AuthForm({ mode, googleEnabled, returnTo, oauthError }: {
           <label className="field-label auth-field" htmlFor="password">Mật khẩu</label>
           <input id="password" className="input" name="password" type="password"
             autoComplete={signingUp ? "new-password" : "current-password"}
-            minLength={signingUp ? 12 : undefined} maxLength={128} required />
-          {signingUp && <p className="muted text-sm">Từ 12 đến 128 ký tự. Bạn có thể dùng một cụm từ dễ nhớ.</p>}
+            minLength={signingUp ? 8 : undefined} maxLength={128} required />
+          {signingUp && <p className="muted text-sm">Từ 8 đến 128 ký tự. Bạn có thể dùng một cụm từ dễ nhớ.</p>}
           {signingUp && <div className="mt-4">
             <label className="flex items-start gap-2">
               <input name="dataPolicyConsent" type="checkbox" checked={consent} onChange={(event) => setConsent(event.target.checked)} required aria-describedby="data-policy" />
