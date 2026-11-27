@@ -18,25 +18,27 @@ import { useLearning } from "./learning-provider";
 import { useLocale } from "./locale";
 import { Badge, Button, EmptyState, Modal } from "./ui";
 import { exerciseFor } from "@/data/exercises";
-import { countWords, criteria, levels } from "@/domain/models";
+import { countWords, criteria, levels, paragraphs } from "@/domain/models";
 import { practiceSessionState } from "@/domain/learning";
 import { practiceLevel } from "@/domain/level";
+import { practiceFindings, validWeek } from "@/domain/roadmap";
 
 export function PracticeSession() {
   const params = useSearchParams();
+  const { ready } = useLearning();
+  if (!ready) return null;
   return <PracticeSessionContent key={params.toString()} />;
 }
 function PracticeSessionContent() {
   const params = useSearchParams();
   const { state, dispatch, storageError } = useLearning();
-  const { t } = useLocale();
+  const { language, t } = useLocale();
   const router = useRouter();
   const submissionId = params.get("submission");
   const submission = state.submissions.find((s) => s.id === submissionId);
-  const finding =
-    submission?.evaluation.findings.find(
-      (f) => f.id === params.get("finding"),
-    ) ?? submission?.evaluation.findings[0];
+  const requestedFinding = params.get("finding");
+  const findings = submission ? practiceFindings(submission) : [];
+  const finding = requestedFinding ? findings.find((f) => f.id === requestedFinding) : findings[0];
   const session = practiceSessionState(
     state,
     submissionId ?? "",
@@ -68,14 +70,39 @@ function PracticeSessionContent() {
         </div>
       </div>
     );
-  const { level, source } = practiceLevel(state, submission, finding);
+  const week = params.get("week");
+  const plan = week && validWeek(week) ? state.roadmapPlans[week] : undefined;
+  const activity = plan?.activities.find((item) => item.kind === "practice" && item.submissionId === submission.id && item.findingId === finding.id);
+  const assigned = practiceLevel(state, submission, finding);
+  const level = activity?.level ?? assigned.level;
   const exercise = exerciseFor(finding.skill, level);
-  const target = state.profile.targetBand.toFixed(1);
+  const target = (activity?.level && plan ? plan.targetBand : state.profile.targetBand).toFixed(1);
+  const targeted = Boolean(finding.evidence && (finding.suggestion || (finding.paragraph && finding.action)));
+  const paragraph = targeted && finding.paragraph ? paragraphs(submission.essay)[finding.paragraph - 1] : undefined;
+  const start = finding.offset ?? paragraph?.indexOf(finding.evidence) ?? -1;
+  const end = start + finding.evidence.length;
+  const context = start >= 0 && paragraph?.slice(start, end) === finding.evidence ? paragraph : undefined;
+  const original = submission.evaluation.mistralFeedback?.feedback[finding.criterion];
+  const translation = submission.evaluation.mistralFeedback?.translations[finding.criterion];
+  const localized = language === "vi" && original === finding.explanation && finding.evidence
+    ? translation?.split("\n").find((line) => line.includes(finding.evidence) && (!finding.suggestion || line.includes(finding.suggestion)))
+    : undefined;
+  const explanation = localized?.replace(/^[-*]\s+/, "") ?? (language === "en" ? finding.explanationEn : undefined) ?? finding.explanation;
+  const applyAgain = {
+    foundation: t("Áp dụng cách sửa vào một câu đơn mới.", "Apply the change in a new simple sentence."),
+    developing: t("Áp dụng cách sửa trong một ngữ cảnh khác và kiểm tra lại nghĩa.", "Apply the change in a different context and check the meaning."),
+    advanced: t("Áp dụng cách sửa trong một đoạn ngắn và giải thích vì sao cách viết đó phù hợp với đoạn.", "Apply the change in a short paragraph and explain why it fits."),
+  }[level];
+  const checklist = targeted ? [
+    t("Tôi đã sửa đúng cụm hoặc câu được nêu trong nhận xét.", "I addressed the phrase or sentence in the feedback."),
+    t("Tôi đã đọc lại để chắc rằng cách sửa phù hợp ngữ cảnh.", "I checked that the revision fits the context."),
+    t("Tôi đã thử áp dụng cách sửa vào một câu khác.", "I applied the same change in another sentence."),
+  ] : exercise.checklist;
   const levelReason = {
     feedback: t("Mức luyện lấy theo nhận xét cho bài viết này.", "Level taken from the feedback on this essay."),
     score: t(`Mức luyện dựa trên điểm ${finding.criterion} của bài viết này.`, `Level based on this essay's ${finding.criterion} score.`),
     target: t(`Chưa có đánh giá trình độ; mức luyện dựa trên band mục tiêu ${target} của bạn.`, `No proficiency assessment yet; level based on your target band ${target}.`),
-  }[source];
+  }[assigned.source];
   const enough = countWords(response) >= 15;
   function saveStatus() {
     if (!pendingStatus) return;
@@ -159,6 +186,7 @@ function PracticeSessionContent() {
             <Link href="/library" className="btn btn-secondary">
               {t("Thử với một đề mới", "Try a new prompt")} <ArrowRight size={16} />
             </Link>
+            {activity && <Link href="/plan" className="btn btn-secondary">{t("Về lộ trình học", "Back to the learning plan")}</Link>}
             <Button variant="ghost" onClick={() => setComplete(false)}>
               {t("Luyện lại", "Practise again")}
             </Button>
@@ -170,11 +198,11 @@ function PracticeSessionContent() {
             <div className="panel practice-context">
               <span className="eyebrow">{t("VÌ SAO BẠN LUYỆN ĐIỀU NÀY?", "WHY PRACTISE THIS?")}</span>
               <h3 className="mt-3 mb-4">{finding.title}</h3>
-              <blockquote className="evidence-quote" lang="en">
+              {finding.evidence && <blockquote className="evidence-quote" lang="en">
                 <Quote size={17} />
-                <p>{finding.evidence}</p>
-              </blockquote>
-              <p className="muted mt-4">{finding.explanation}</p>
+                <p>{context ? <>{context.slice(0, start)}<mark>{finding.evidence}</mark>{context.slice(end)}</> : finding.evidence}</p>
+              </blockquote>}
+              <p className="muted whitespace-pre-line mt-4">{explanation}</p>
               <p className="muted text-sm mt-3">{levelReason}</p>
             </div>
             <div className="practice-steps">
@@ -206,11 +234,16 @@ function PracticeSessionContent() {
               <PenLine size={15} /> {t("ĐẾN LƯỢT BẠN", "YOUR TURN")}{" "}
               <span className="text-xs muted ml-auto">{t("Viết bằng tiếng Anh", "Write in English")}</span>
             </div>
+            {targeted && <div className="px-6 pt-4 text-sm">
+              <p>{t("Sửa câu có cụm được trích dẫn.", "Revise the sentence containing the quoted phrase.")} {applyAgain}</p>
+              {finding.action && <p className="mt-2">{finding.action}</p>}
+              {finding.suggestion && <p className="mt-2"><strong>{t("Gợi ý", "Suggestion")} </strong><span lang="en">{finding.suggestion}</span></p>}
+            </div>}
             <textarea
               aria-label={t("Câu trả lời bài luyện", "Practice response")}
               lang="en"
               className="practice-editor essay-font"
-              placeholder={exercise.starter}
+              placeholder={targeted ? t("Viết câu đã sửa và một câu mới…", "Write the revised sentence and a new one…") : exercise.starter}
               value={response}
               maxLength={10000}
               onChange={(e) => changeResponse(e.target.value)}
@@ -252,7 +285,7 @@ function PracticeSessionContent() {
               <p className="muted text-sm mb-4">
                 {t("Đây là tự đánh giá theo hướng dẫn, không phải kết quả chấm tự động.", "This is guided self-review, not an automated assessment.")}
               </p>
-              {exercise.checklist.map((item, i) => (
+              {checklist.map((item, i) => (
                 <label key={item} className="checklist-item">
                   <input
                     type="checkbox"

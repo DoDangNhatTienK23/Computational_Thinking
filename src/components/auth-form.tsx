@@ -9,7 +9,7 @@ import { Button, Modal } from "./ui";
 function DataPolicy({ id }: { id: string }) {
   return <p id={id} className="muted text-sm mt-2">
     Bài viết được lưu theo tài khoản trên trình duyệt này, chưa đồng bộ lên máy chủ và không gửi tới nhà cung cấp AI hay dùng để huấn luyện mô hình.
-    Phản hồi hiện là kiểm tra cơ bản hoặc dữ liệu mẫu. Bạn có thể xóa bài trong lịch sử hoặc đặt lại dữ liệu cục bộ trong Cài đặt.
+    Phản hồi có thể từ AI thử nghiệm chạy trên máy này, kiểm tra cơ bản hoặc dữ liệu mẫu. Điểm và nhận xét AI có thể sai. Bạn có thể xóa bài trong lịch sử hoặc đặt lại dữ liệu cục bộ trong Cài đặt.
     Tài khoản được lưu trên máy chủ để đăng nhập; chức năng xóa tài khoản chưa khả dụng. Không nhập thông tin nhạy cảm vào bài viết.
   </p>;
 }

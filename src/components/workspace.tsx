@@ -24,7 +24,6 @@ import { useLearning } from "./learning-provider";
 import { useLocale } from "./locale";
 import { Badge, Button, Modal, EmptyState } from "./ui";
 import { getPrompt } from "@/data/prompts";
-import { httpEvaluator } from "@/services/http-evaluator";
 import {
   newDraft,
   remainingTime,
@@ -33,11 +32,10 @@ import {
   paragraphs,
   formatTime,
   type Draft,
-  type Submission,
 } from "@/domain/models";
 
 export function Workspace() {
-  const { state, dispatch, updateDraft, storageError } = useLearning();
+  const { state, dispatch, updateDraft, storageError, ready } = useLearning();
   const { t, language } = useLocale();
   const router = useRouter();
   const search = useSearchParams();
@@ -56,8 +54,6 @@ export function Workspace() {
   const [focused, setFocused] = useState(false);
   const [mobileTab, setMobileTab] = useState("editor");
   const [submitOpen, setSubmitOpen] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
-  const submitLock = useRef(false);
   const [error, setError] = useState("");
   const [restoreOpen, setRestoreOpen] = useState(false);
   const restoreChecked = useRef(false);
@@ -65,13 +61,16 @@ export function Workspace() {
   const draft = state.draft;
   const prompt = draft ? getPrompt(draft.promptId) : null;
   const remaining = draft ? remainingTime(draft, now) : 0;
-  const expired = !!draft && remaining === 0;
+  const expired = !!draft && !draft.submittedAt && remaining === 0;
   const words = countWords(draft?.essay ?? "");
   useEffect(() => {
-    if (restoreChecked.current) return;
+    if (draft?.submittedAt) router.replace("/workspace/grading");
+  }, [draft?.submittedAt, router]);
+  useEffect(() => {
+    if (!ready || restoreChecked.current) return;
     restoreChecked.current = true;
     if (draft && !requested && !expired) setRestoreOpen(true);
-  }, [draft, requested, expired]);
+  }, [draft, requested, expired, ready]);
   useEffect(() => {
     if (expired && draft && expiryHandled.current !== draft.id) {
       expiryHandled.current = draft.id;
@@ -80,7 +79,7 @@ export function Workspace() {
     }
   }, [expired, draft]);
   useEffect(() => {
-    if (initialized.current === requestKey) return;
+    if (!ready || initialized.current === requestKey) return;
     initialized.current = requestKey;
     if (!requested || !getPrompt(requested)) return;
     const original = revision
@@ -96,8 +95,9 @@ export function Workspace() {
         essay: original?.essay,
         revisionOf: original?.id,
       });
-  }, [requestKey, requested, revision, draft, state.submissions]);
+  }, [requestKey, requested, revision, draft, state.submissions, ready]);
   useEffect(() => {
+    if (!draft?.deadlineAt) return;
     const tick = window.setInterval(() => setNow(Date.now()), 1000);
     const visibility = () => setNow(Date.now());
     document.addEventListener("visibilitychange", visibility);
@@ -105,18 +105,18 @@ export function Workspace() {
       clearInterval(tick);
       document.removeEventListener("visibilitychange", visibility);
     };
-  }, []);
+  }, [draft?.deadlineAt]);
   const activeExam =
     draft?.mode === "exam" && draft.deadlineAt !== null && !expired;
   useEffect(() => {
     const before = (e: BeforeUnloadEvent) => {
-      if (submitting || storageError) {
+      if (storageError) {
         e.preventDefault();
       }
     };
     window.addEventListener("beforeunload", before);
     return () => window.removeEventListener("beforeunload", before);
-  }, [submitting, storageError]);
+  }, [storageError]);
   function startDraft() {
     if (!pending) return;
     const saved = dispatch({
@@ -150,46 +150,15 @@ export function Workspace() {
     a.click();
     URL.revokeObjectURL(url);
   }
-  async function submit() {
-    if (!draft || submitLock.current) return;
-    submitLock.current = true;
-    setSubmitting(true);
-    setError("");
-    // Freeze the submitted text; the exam clock continues on connection failures.
-    const snapshot = { ...draft };
-    const elapsedSeconds = elapsedTime(snapshot);
-    try {
-      const evaluation = await httpEvaluator.evaluate(
-        snapshot.essay,
-        snapshot.promptId,
-      );
-      const submission: Submission = {
-        id: crypto.randomUUID(),
-        promptId: snapshot.promptId,
-        essay: snapshot.essay,
-        createdAt: new Date().toISOString(),
-        elapsedSeconds,
-        mode: snapshot.mode,
-        evaluation,
-        revisionOf: snapshot.revisionOf,
-        isDemo: false,
-      };
-      const saved = dispatch({ type: "submission/record", submission, snapshot });
-      if (!saved)
-        throw new Error(
-          "Chưa lưu được bài nộp. Bản nháp vẫn được giữ; hãy xuất bản sao hoặc thử lại.",
-        );
-      router.push(`/reports/${submission.id}`);
-    } catch (e) {
-      setError(
-        e instanceof Error
-          ? e.message
-          : "Có lỗi kết nối. Bản nháp vẫn được giữ.",
-      );
-      setSubmitting(false);
-      submitLock.current = false;
+  function submit() {
+    if (!draft || words < 10) return;
+    if (!dispatch({ type: "draft/submit", id: draft.id, now: Date.now() })) {
+      setError(t("Chưa lưu được bài nộp. Hãy giữ trang này mở và thử lại.", "The submission could not be saved. Keep this page open and try again."));
+      return;
     }
   }
+  if (!ready || draft?.submittedAt)
+    return <div className="container loading-screen" role="status">{t("Đang mở phiên viết…", "Opening your writing session…")}</div>;
   if (!draft && !pending)
     return (
       <div className="container page-body">
@@ -230,6 +199,12 @@ export function Workspace() {
               <Badge tone={draft.mode === "exam" ? "amber" : "green"}>
                 {draft.mode === "exam" ? t("Thi thử · 40 phút", "Mock test · 40 minutes") : t("Tự luyện", "Practice")}
               </Badge>
+              <Button
+                onClick={() => setSubmitOpen(true)}
+                disabled={words < 10}
+              >
+                <Send size={15} /> {expired ? t("Nộp bài", "Submit essay") : t("Nộp bài sớm", "Submit early")}
+              </Button>
               <button
                 className="icon-button"
                 onClick={exportEssay}
@@ -346,6 +321,7 @@ export function Workspace() {
                       {draft.mode === "exam"
                         ? t("Đồng hồ thi thử tiếp tục chạy khi rời trang. Bắt đầu rồi sẽ không thể tạm dừng.", "The mock-test timer keeps running when you leave. It cannot be paused once started.")
                         : t("Tự luyện theo nhịp của bạn. Bạn có thể tạm dừng đồng hồ.", "Practise at your own pace. You may pause the timer.")}
+                      {" "}{t("Bạn có thể nộp bài trước khi hết giờ.", "You can submit before time is up.")}
                     </p>
                   </div>
                   <div className="notice">
@@ -400,7 +376,6 @@ export function Workspace() {
                     className="essay-editor essay-font"
                     value={draft.essay}
                     readOnly={
-                      submitting ||
                       expired ||
                       (draft.mode === "exam" && draft.deadlineAt === null)
                     }
@@ -431,7 +406,7 @@ export function Workspace() {
                   </div>
                   <Button
                     onClick={() => setSubmitOpen(true)}
-                    disabled={submitting || (!expired && words < 10)}
+                    disabled={!expired && words < 10}
                   >
                     <Send size={15} /> {t("Nộp bài", "Submit essay")}
                   </Button>
@@ -538,9 +513,7 @@ export function Workspace() {
       </Modal>
       <Modal
         open={submitOpen}
-        onClose={() => {
-          if (!submitting) setSubmitOpen(false);
-        }}
+        onClose={() => setSubmitOpen(false)}
         title={expired ? t("Hết giờ · Xác nhận nộp bài", "Time is up · Confirm submission") : t("Lưu bài & xem điều cần luyện", "Save your essay and review feedback")}
       >
         <div className="submit-summary">
@@ -560,10 +533,9 @@ export function Workspace() {
           </div>
         )}
         <p className="muted">
-          {t("Bài nộp được giữ thành một phiên bản riêng. Bản POC thực hiện kiểm tra cơ bản và gợi ý tự rà soát, ", "Your submission is saved as a separate snapshot. This POC runs basic checks and reflection prompts, ")}
-          <strong>{t("chưa chấm band hoặc gọi AI.", "without scoring bands or calling AI.")}</strong>
+          {t("Đồng hồ sẽ dừng ngay khi bạn xác nhận nộp.", "The timer stops as soon as you confirm.")}{" "}
+          {t("Bài nộp được giữ thành một phiên bản riêng. Báo cáo hiển thị rõ nguồn phản hồi; nếu dùng AI, điểm và nhận xét chỉ mang tính thử nghiệm và có thể sai.", "Your submission is saved as a separate snapshot. The report identifies its feedback source. AI scores and comments are experimental and may be wrong.")}
         </p>
-        {submitting && <div className="notice mt-4" role="status" aria-live="polite"><Clock3 size={18} /><p>{t("Đang kiểm tra nội dung và lưu báo cáo. Vui lòng giữ trang này mở.", "Checking your writing and saving the report. Please keep this page open.")}</p></div>}
         {expired && words < 10 && <p role="alert" className="inline-warning mt-4">{t("Bài có dưới 10 từ nên chưa đủ nội dung kiểm tra. Bạn có thể tải bản nháp hoặc giữ lại và chọn đề khác.", "Fewer than 10 words are not enough for a basic check. Download your draft or keep it and choose another prompt.")}</p>}
         {error && (
           <p className="inline-warning mt-4" role="alert">
@@ -571,15 +543,14 @@ export function Workspace() {
           </p>
         )}
         <div className="flex justify-end gap-3 mt-6">
-          {expired ? <Button variant="secondary" disabled={submitting} onClick={() => { if (dispatch({ type: "draft/archive" })) { setSubmitOpen(false); router.push("/library"); } }}>{t("Giữ nháp và rời phiên", "Keep draft and leave")}</Button> : <Button
+          {expired ? <Button variant="secondary" onClick={() => { if (dispatch({ type: "draft/archive" })) { setSubmitOpen(false); router.push("/library"); } }}>{t("Giữ nháp và rời phiên", "Keep draft and leave")}</Button> : <Button
             variant="secondary"
-            disabled={submitting}
             onClick={() => setSubmitOpen(false)}
           >
             {t("Viết tiếp", "Keep writing")}
           </Button>}
-          <Button disabled={submitting || words < 10} onClick={submit}>
-            {submitting ? t("Đang lưu & kiểm tra…", "Checking and saving…") : error ? t("Thử lại kiểm tra", "Retry check") : t("Lưu & xem phản hồi", "Save and view feedback")}
+          <Button disabled={words < 10} onClick={submit}>
+            {t("Xác nhận nộp bài", "Confirm submission")}
             <ArrowRight size={16} />
           </Button>
         </div>

@@ -6,7 +6,7 @@ Người học chọn đề, viết bài, đọc phản hồi cơ bản, luyện
 Đăng ký bằng tên hiển thị, email, mật khẩu và đồng ý chính sách dữ liệu;
 đăng nhập bằng email/mật khẩu hoặc Google. Tài khoản và session lưu trong PostgreSQL; dữ liệu học tập được lưu
 riêng theo user id trên trình duyệt, chưa đồng bộ giữa các thiết bị.
-Kiểm tra tự động không chấm band; các điểm band có sẵn là dữ liệu mẫu.
+Mặc định, bộ kiểm tra cơ bản không chấm band. Khi bật Local AI, Mistral 7B đưa ra điểm, lý do và hướng cải thiện trong cùng lượt chấm. Qwen chỉ dịch phần nhận xét sang tiếng Việt. Kết quả thử nghiệm chưa được hiệu chuẩn với giám khảo.
 
 ## Chạy local
 
@@ -101,6 +101,51 @@ docker compose down -v
 ```
 
 
+## Local AI
+
+Mistral có thể chạy trên GPU của máy này và được Next.js gọi qua HTTP. Đây là chế độ thử nghiệm: checkpoint đã kiểm tra có thể nhận xét sai và không phát hiện bài lệch đề. Chưa có hiệu chuẩn với giám khảo.
+
+Thêm vào `.env.local` ở thư mục gốc (không dùng tiền tố `NEXT_PUBLIC_`):
+
+```dotenv
+LLM_BASE_URL=http://127.0.0.1:8001
+LLM_API_TOKEN=YOUR_RANDOM_TOKEN_AT_LEAST_32_CHARACTERS
+```
+
+Tạo token ngẫu nhiên, giữ riêng trong `.env.local`:
+
+```powershell
+node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+```
+
+Chạy hai terminal và giữ chúng mở:
+
+```powershell
+# Terminal 1: nạp hai mô hình lên GPU. Chờ thông báo Application startup complete.
+npm.cmd run ai:serve
+
+# Terminal 2: khởi động lại website sau khi đổi .env.local.
+npm.cmd run dev
+```
+
+Kiểm tra AI sẵn sàng tại `http://127.0.0.1:8001/health`, rồi nộp bài trên website. Bài viết đi từ trình duyệt đến `/api/evaluations`, sau đó đến AI local bằng khóa phía máy chủ. Dịch vụ chỉ nghe trên loopback, không mở ra Internet, xử lý một bài mỗi lần và có thể mất vài phút. Website chờ tối đa khoảng 5 phút; lỗi kết nối hoặc kết quả AI không hợp lệ giữ lại bản nháp để thử lại, không tạo điểm thay thế.
+
+Khi xác nhận nộp, đồng hồ dừng và bài đã nộp được lưu trên trình duyệt. Trang chờ tự mở báo cáo khi chấm xong. Nếu lỗi, thử chấm lại từ trang chờ với cùng bài đã nộp.
+
+Báo cáo AI lấy band tổng, điểm và lý do của bốn tiêu chí, cùng đề xuất cải thiện từ phản hồi gốc của Mistral. Qwen dịch các mục nhận xét và không nhận đề hoặc bài viết để chấm lại. Website đối chiếu trích dẫn của Mistral với bài trước khi tô sáng và giữ nguyên câu viết lại do Mistral đề xuất. Mục chưa dịch được vẫn hiển thị nhận xét gốc. Để quay lại kiểm tra cơ bản, xóa giá trị `LLM_BASE_URL` rồi khởi động lại website.
+
+Bốn tiêu chí được hiển thị cùng lúc với số từ, số đoạn, từ nối được nhận diện, từ nội dung viết giống nhau ít nhất ba lần và số chỗ ngữ pháp cần kiểm tra. Harper chạy offline trong tiến trình website để phát hiện một số lỗi ngữ pháp, chính tả và lặp từ, không tham gia tính band. Các góp ý có vị trí được tô màu và hiện cách sửa ngay dưới đoạn. Báo cáo đã lưu hiển thị lại các góp ý hiện có; nộp lại bài để bổ sung kết quả kiểm tra câu.
+
+Bản thử này dùng lại runtime `tmp/mistral-pilot/.venv` và các trọng số đã tải trong `tmp/mistral-pilot/hub`. Cần giữ hai thư mục này. Máy khác phải chuẩn bị runtime và đúng các snapshot được ghi trong `scripts/local_ai_server.py`; đây chưa phải gói triển khai độc lập. Runtime hiện có Python 3.14, PyTorch 2.11/CUDA 12.8, Transformers 5.16.1, PEFT 0.22.0, bitsandbytes 0.50.2, FastAPI 0.136.3, Uvicorn 0.52.4 và python-dotenv 1.2.3.
+
+Nếu thiếu thư mục `tmp/mistral-pilot/qwen-feedback`, tải checkpoint Qwen dùng để dịch nhận xét một lần trước khi chạy dịch vụ:
+
+```powershell
+& .\tmp\mistral-pilot\.venv\Scripts\python.exe -c "from huggingface_hub import snapshot_download; snapshot_download('unsloth/Qwen3-4B-Instruct-2507-bnb-4bit', local_dir='tmp/mistral-pilot/qwen-feedback', allow_patterns=['*.json', '*.jinja', '*.safetensors', '*.txt'])"
+```
+
+Kiểm tra adapter website bằng `npm.cmd test`, parser và ranh giới API Python bằng `npm.cmd run ai:test`.
+
 ## Google OAuth
 
 Điền cả `GOOGLE_CLIENT_ID` và `GOOGLE_CLIENT_SECRET` trong `.env.local`, dùng OAuth client loại Web application. Trong Google Cloud, Authorized redirect URI phải khớp chính xác với `BETTER_AUTH_URL` cộng `/api/auth/callback/google`. Ví dụ với `BETTER_AUTH_URL=http://localhost:3000`, nhập `http://localhost:3000/api/auth/callback/google`. Google yêu cầu khớp cả giao thức, host, cổng và đường dẫn ([hướng dẫn Google](https://developers.google.com/identity/protocols/oauth2/web-server)). Khởi động lại `npm run dev` sau khi đổi biến môi trường.
@@ -142,6 +187,6 @@ compose.yaml                     # PostgreSQL local
 - Bài luyện có ba mức Nền tảng / Phát triển / Nâng cao, mỗi mức có trọng tâm, ví dụ và bài chuyển giao riêng (`src/data/lessons.ts`). Mức được chọn theo thứ tự: `level` do evaluator gắn cho từng nhận xét → điểm tiêu chí của bài → một band dưới mục tiêu khi chưa có đánh giá (`src/domain/level.ts`). Màn luyện tập ghi rõ mức lấy từ nguồn nào.
 - `/prototype/admin` gồm sáu màn quản trị với dữ liệu giả lập: ngân hàng đề, duyệt nội dung, bài luyện, rubric, người dùng và báo lỗi. Mọi thay đổi trong màn này chỉ ở bộ nhớ trang và mất khi tải lại; không truy cập tài khoản hoặc bài viết thật.
 
-Chưa có dịch vụ chấm AI/hàng đợi nền, đồng bộ nhiều thiết bị, phân quyền và API quản trị thật, xóa tài khoản thật hoặc dữ liệu phân loại độ khó cho thư viện học viên. Tên đề, bài luyện và nội dung phản hồi được giữ nguyên ngôn ngữ biên soạn; các điều khiển chính có Việt/Anh. Không gán điểm band, độ tin cậy hay mức thành thạo giả cho kết quả kiểm tra cơ bản.
+Chưa có dịch vụ AI cloud hoặc hàng đợi nền, đồng bộ nhiều thiết bị, phân quyền và API quản trị thật, xóa tài khoản thật hoặc dữ liệu phân loại độ khó cho thư viện học viên. Local AI là bản thử trên máy cá nhân, xử lý một bài mỗi lần. Tên đề, bài luyện và nội dung phản hồi được giữ nguyên ngôn ngữ biên soạn; các điều khiển chính có Việt/Anh. Không gán điểm band, độ tin cậy hay mức thành thạo giả cho kết quả kiểm tra cơ bản.
 
 Chạy kiểm tra bằng `npm test`, `npm run typecheck` và `npm run build`. Các test nằm trong `tests/`; không cần gọi AI thật để chạy chúng.

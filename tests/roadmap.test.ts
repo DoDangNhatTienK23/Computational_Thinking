@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createSeed } from "../src/data/seed";
-import { stateSchema } from "../src/domain/models";
-import { weekStart, buildWeeklyPlan, activityStatus } from "../src/domain/roadmap";
+import { stateSchema, type Submission } from "../src/domain/models";
+import { weekStart, buildWeeklyPlan, activityStatus, practiceFindings } from "../src/domain/roadmap";
 import { applyLearningAction } from "../src/domain/learning";
 
 test("week boundaries use local Monday even on Sunday", () => {
@@ -28,6 +28,44 @@ test("a saved weekly plan stays stable until explicitly regenerated", () => {
   const rebuilt = applyLearningAction(changed, { type: "roadmap/create", week: "2026-11-23", regenerate: true });
   assert.equal(rebuilt.roadmapPlans["2026-11-23"].targetBand, 8);
   assert.equal(applyLearningAction(state, { type: "roadmap/create", week: "bad" }), state);
+});
+
+test("a report builds the current plan from its own actionable feedback and preserves completed practice", () => {
+  const seed = createSeed();
+  const base = seed.submissions[0];
+  const grammar = { ...base.evaluation.findings[0], id: "proof-article", title: "Mạo từ a/an", criterion: "GRA", skill: "sentence", level: "foundation", evidence: "a", suggestion: "an" } as const;
+  const lexical = { ...base.evaluation.findings[0], id: "word-choice", criterion: "LR", skill: "precision", evidence: "do a decision", suggestion: "make a decision", action: "" } as const;
+  const strength = { ...lexical, id: "strength", evidence: "thoughtful", suggestion: undefined };
+  const source: Submission = { ...base, id: "selected", isDemo: false, createdAt: "2026-11-23T09:00:00.000Z", evaluation: {
+    ...base.evaluation, provider: "local-mistral", scores: { TR: 6, CC: 8, LR: 6.5, GRA: 7 },
+    findings: [strength, lexical, { ...lexical, id: "another-word-choice" }], proofreading: [grammar],
+    mistralFeedback: { feedback: { TR: "The position needs a specific example.", CC: "Clear progression.", LR: "Some collocations could be clearer.", GRA: "Some article errors.", improvement: "Add an example.", overall: "Clear with room to improve." }, translations: { TR: "Cần bổ sung ví dụ cụ thể." } },
+  } };
+  const latest = { ...base, id: "latest", isDemo: false, createdAt: "2026-11-24T09:00:00.000Z" };
+  const week = "2026-11-23";
+  let state = applyLearningAction({ ...seed, submissions: [latest, source] }, { type: "roadmap/create", week });
+  const previous = state.roadmapPlans[week].activities.find((a) => a.kind === "practice")!;
+  const response = "I explained my argument with a specific example that directly supported the reason stated in the opening sentence.";
+  state = applyLearningAction(state, { type: "practice/complete", attempt: { id: "previous", submissionId: latest.id, findingId: previous.findingId!, response, checks: [true, true, true], completedAt: "2026-11-24T12:00:00.000Z" } });
+
+  const action = { type: "roadmap/create", week, submissionId: source.id } as const;
+  assert.equal(applyLearningAction(state, { ...action, submissionId: "missing" }), state);
+  state = applyLearningAction(state, action);
+  const plan = state.roadmapPlans[week];
+  assert.equal(plan.sourceSubmissionId, source.id);
+  assert.deepEqual(plan.activities.slice(0, 3).map((a) => [a.findingId, a.level]), [
+    [lexical.id, "developing"], [grammar.id, "foundation"], ["criterion-review-TR", "developing"],
+  ]);
+  assert.equal(practiceFindings(source).find((f) => f.id === "criterion-review-TR")?.explanation, "Cần bổ sung ví dụ cụ thể.");
+  assert.equal(activityStatus(state, plan.activities.find((a) => a.id === previous.id)!, week), "done");
+  assert.equal(applyLearningAction(state, { type: "roadmap/create", week, regenerate: true }).roadmapPlans[week].sourceSubmissionId, source.id);
+
+  state = applyLearningAction(state, { type: "practice/status", key: `${source.id}:${grammar.id}`, status: "saved" });
+  assert.equal(activityStatus(state, plan.activities[1], week), "saved");
+  state = applyLearningAction(state, { type: "practice/complete", attempt: { id: "grammar", submissionId: source.id, findingId: grammar.id, response, checks: [true, true, true], completedAt: "2026-11-25T12:00:00.000Z" } });
+  assert.equal(activityStatus(state, state.roadmapPlans[week].activities[1], week), "done");
+  assert.equal(stateSchema.parse(JSON.parse(JSON.stringify(state))).roadmapPlans[week].sourceSubmissionId, source.id);
+  assert.equal(applyLearningAction(state, { type: "submission/delete", id: source.id }).roadmapPlans[week].sourceSubmissionId, undefined);
 });
 
 test("regenerating a busy week retains completed activities without blocking storage", () => {

@@ -6,13 +6,14 @@ import {
   type PracticeAttempt,
   type Submission,
 } from "./models";
-import { activityStatus, buildWeeklyPlan, validWeek, weekStart } from "./roadmap";
+import { activityStatus, buildWeeklyPlan, practiceFindings, validWeek, weekStart } from "./roadmap";
 
 export type LearningAction =
   | { type: "draft/start"; draft: Draft }
   | { type: "draft/archive" }
   | { type: "draft/restore"; id: string }
-  | { type: "roadmap/create"; week: string; regenerate?: boolean }
+  | { type: "draft/submit"; id: string; now: number }
+  | { type: "roadmap/create"; week: string; regenerate?: boolean; submissionId?: string }
   | {
       type: "draft/update";
       patch: Partial<Pick<Draft, "essay">>;
@@ -44,10 +45,17 @@ export function applyLearningAction(
   const draft = state.draft;
   switch (action.type) {
     case "roadmap/create": {
-      if (!validWeek(action.week) || (state.roadmapPlans[action.week] && !action.regenerate)) return state;
-      const plan = buildWeeklyPlan(state, action.week);
-      const completed = state.roadmapPlans[action.week]?.activities.filter((a) => activityStatus(state, a, action.week) === "done") ?? [];
-      plan.activities = [...completed, ...plan.activities.filter((a) => !completed.some((done) => done.id === a.id))];
+      const existing = state.roadmapPlans[action.week];
+      if (!validWeek(action.week) || (existing && !action.regenerate && !action.submissionId)) return state;
+      const sourceId = action.submissionId ?? existing?.sourceSubmissionId;
+      const source = state.submissions.find((s) => s.id === sourceId && !s.isDemo);
+      if (action.submissionId && !source) return state;
+      const plan = buildWeeklyPlan(state, action.week, source);
+      const completed = existing?.activities.filter((a) => activityStatus(state, a, action.week) === "done") ?? [];
+      const byId = new Map(completed.map((activity) => [activity.id, activity]));
+      plan.activities = source
+        ? [...plan.activities.map((activity) => byId.get(activity.id) ?? activity), ...completed.filter((activity) => !plan.activities.some((a) => a.id === activity.id))]
+        : [...completed, ...plan.activities.filter((activity) => !byId.has(activity.id))];
       return { ...state, roadmapPlans: { ...state.roadmapPlans, [action.week]: plan } };
     }
     case "draft/start":
@@ -63,14 +71,29 @@ export function applyLearningAction(
       return { ...state, draft: saved, archivedDrafts: state.archivedDrafts.filter((item) => item.id !== action.id) };
     }
     case "draft/update":
-      return draft
+      return draft && !draft.submittedAt
         ? {
             ...state,
             draft: { ...draft, ...action.patch, updatedAt: action.updatedAt },
           }
         : state;
+    case "draft/submit": {
+      if (!draft || draft.id !== action.id || draft.submittedAt || countWords(draft.essay) < 10)
+        return state;
+      const submittedAt = new Date(action.now).toISOString();
+      return {
+        ...state,
+        draft: {
+          ...draft,
+          remainingSeconds: remainingTime(draft, action.now),
+          deadlineAt: null,
+          updatedAt: submittedAt,
+          submittedAt,
+        },
+      };
+    }
     case "timer/start": {
-      if (!draft || draft.deadlineAt !== null || draft.remainingSeconds <= 0)
+      if (!draft || draft.submittedAt || draft.deadlineAt !== null || draft.remainingSeconds <= 0)
         return state;
       return {
         ...state,
@@ -82,7 +105,7 @@ export function applyLearningAction(
       };
     }
     case "timer/pause":
-      if (!draft || draft.mode === "exam" || draft.deadlineAt === null)
+      if (!draft || draft.submittedAt || draft.mode === "exam" || draft.deadlineAt === null)
         return state;
       return {
         ...state,
@@ -96,6 +119,7 @@ export function applyLearningAction(
     case "timer/extend":
       if (
         !draft ||
+        draft.submittedAt ||
         draft.durationMinutes >= 120 ||
         remainingTime(draft, Date.parse(action.updatedAt)) !== 0
       )
@@ -132,7 +156,7 @@ export function applyLearningAction(
         exerciseDrafts: { ...state.exerciseDrafts, [action.key]: action.response },
       };
     case "practice/status": {
-      const valid = state.submissions.some((s) => s.evaluation.findings.some((f) => `${s.id}:${f.id}` === action.key));
+      const valid = state.submissions.some((s) => practiceFindings(s).some((f) => `${s.id}:${f.id}` === action.key));
       return valid ? { ...state, practiceStatuses: { ...state.practiceStatuses, [action.key]: action.status } } : state;
     }
     case "practice/complete": {
@@ -141,7 +165,7 @@ export function applyLearningAction(
         (s) => s.id === attempt.submissionId,
       );
       if (
-        !submission?.evaluation.findings.some((f) => f.id === attempt.findingId) ||
+        !submission || !practiceFindings(submission).some((f) => f.id === attempt.findingId) ||
         countWords(attempt.response) < 15 ||
         attempt.checks.length !== 3 ||
         !attempt.checks.every(Boolean)
@@ -247,7 +271,7 @@ export function deleteSubmission(
     ),
     feedbackNotes: Object.fromEntries(Object.entries(state.feedbackNotes).filter(([key]) => !key.startsWith(`${id}:`))),
     practiceStatuses: Object.fromEntries(Object.entries(state.practiceStatuses).filter(([key]) => !key.startsWith(`${id}:`))),
-    roadmapPlans: Object.fromEntries(Object.entries(state.roadmapPlans).map(([week, plan]) => [week, { ...plan, activities: plan.activities.filter((activity) => activity.submissionId !== id) }])),
+    roadmapPlans: Object.fromEntries(Object.entries(state.roadmapPlans).map(([week, plan]) => [week, { ...plan, sourceSubmissionId: plan.sourceSubmissionId === id ? undefined : plan.sourceSubmissionId, activities: plan.activities.filter((activity) => activity.submissionId !== id) }])),
     exerciseDrafts: Object.fromEntries(
       Object.entries(state.exerciseDrafts).filter(
         ([key]) => !key.startsWith(`${id}:`),

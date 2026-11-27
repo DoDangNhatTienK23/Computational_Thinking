@@ -70,6 +70,7 @@ export const draftSchema = z.object({
   durationMinutes: z.number().min(5).max(120),
   createdAt: z.string().datetime(),
   updatedAt: z.string().datetime(),
+  submittedAt: z.string().datetime().optional(),
   revisionOf: z.string().optional(),
 });
 export type Draft = z.infer<typeof draftSchema>;
@@ -83,14 +84,27 @@ export const findingSchema = z.object({
   evidence: z.string(),
   explanation: z.string(),
   action: z.string(),
+  paragraph: z.number().int().positive().optional(),
+  offset: z.number().int().nonnegative().optional(),
+  explanationEn: z.string().optional(),
+  aspect: z.union([z.literal(1), z.literal(2)]).optional(),
+  suggestion: z.string().optional(),
   kind: z.enum(["observation", "reflection"]),
   skill: z.enum(["argument", "cohesion", "precision", "sentence"]),
   /** Level the evaluator judged from the learner's own text for this point. */
   level: z.enum(levelIds).optional(),
 });
 export type Finding = z.infer<typeof findingSchema>;
+const mistralSections = z.object({
+  TR: z.string().min(1), CC: z.string().min(1), LR: z.string().min(1), GRA: z.string().min(1),
+  overall: z.string().min(1), improvement: z.string(),
+});
+export const mistralFeedbackSchema = z.object({
+  feedback: mistralSections,
+  translations: mistralSections.partial(),
+});
 export const evaluationSchema = z.object({
-  provider: z.enum(["curated-demo", "basic-checks"]),
+  provider: z.enum(["curated-demo", "basic-checks", "local-mistral"]),
   rubricVersion: z.string(),
   overall: z.number().min(0).max(9).nullable(),
   scores: z.object({
@@ -101,6 +115,10 @@ export const evaluationSchema = z.object({
   }),
   summary: z.string(),
   findings: z.array(findingSchema),
+  proofreading: z.array(findingSchema).optional(),
+  criterionFeedback: z.object({ TR: z.string(), CC: z.string(), LR: z.string(), GRA: z.string() }).optional(),
+  rawFeedback: z.string().optional(),
+  mistralFeedback: mistralFeedbackSchema.optional(),
 });
 export type Evaluation = z.infer<typeof evaluationSchema>;
 export const submissionSchema = z.object({
@@ -136,6 +154,7 @@ export type WeeklyActivity = z.infer<typeof weeklyActivitySchema>;
 export const weeklyPlanSchema = z.object({
   week: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   targetBand: z.number().min(4).max(9).multipleOf(0.5),
+  sourceSubmissionId: z.string().optional(),
   activities: z.array(weeklyActivitySchema),
 });
 export type WeeklyPlan = z.infer<typeof weeklyPlanSchema>;

@@ -15,7 +15,7 @@ export function applyAndPersist(
   } catch {
     // Keep an editable draft until its submission is durable.
     return {
-      state: action.type === "submission/record" ? state : next,
+      state: action.type === "submission/record" || action.type === "draft/submit" ? state : next,
       saved: false,
     };
   }

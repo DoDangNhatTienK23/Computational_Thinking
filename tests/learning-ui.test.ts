@@ -1,8 +1,24 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createSeed } from "../src/data/seed";
-import { stateSchema, newDraft, draftsConflict } from "../src/domain/models";
+import { stateSchema, newDraft, draftsConflict, elapsedTime } from "../src/domain/models";
 import { applyLearningAction, deleteSubmission } from "../src/domain/learning";
+import { applyAndPersist } from "../src/services/learning-state";
+
+test("submitting freezes the timer and essay across persistence and retries", () => {
+  const now = 1700000000000;
+  const draft = newDraft("education-ai", "exam", 40, "This essay has more than ten words so it can be submitted.");
+  const writing = applyLearningAction({ ...createSeed(), draft }, { type: "timer/start", now });
+  const action = { type: "draft/submit", id: draft.id, now: now + 15000 } as const;
+  assert.equal(applyAndPersist(writing, action, null).state, writing);
+  const state = stateSchema.parse(applyLearningAction(writing, action));
+  assert.equal(state.draft?.deadlineAt, null);
+  assert.equal(elapsedTime(state.draft!, now + 180000), 15);
+  assert.equal(state.draft?.submittedAt, new Date(now + 15000).toISOString());
+  assert.equal(applyLearningAction(state, { type: "timer/start", now: now + 180000 }), state);
+  assert.equal(applyLearningAction(state, { type: "draft/update", patch: { essay: "changed" }, updatedAt: draft.updatedAt }), state);
+  assert.equal(applyLearningAction(state, action), state);
+});
 
 test("old backups receive private Vietnamese defaults and support band 4", () => {
   const old = JSON.parse(JSON.stringify(createSeed()));

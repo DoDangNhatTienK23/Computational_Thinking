@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import { useLearning } from "./learning-provider";
 import { useLocale } from "./locale";
+import { InlineReport } from "./inline-report";
 import { Badge, Button, EmptyState, Modal } from "./ui";
 import {
   criteria,
@@ -29,8 +30,10 @@ import {
   paragraphs,
   formatDate,
   type CriterionId,
+  type Finding,
 } from "@/domain/models";
 import { getPrompt } from "@/data/prompts";
+import { weekStart } from "@/domain/roadmap";
 
 function HighlightedText({
   text,
@@ -51,7 +54,7 @@ function HighlightedText({
 }
 export function ReportDetail({ id }: { id: string }) {
   const { state, dispatch, storageError } = useLearning();
-  const { t } = useLocale();
+  const { language, t } = useLocale();
   const router = useRouter();
   const params = useSearchParams();
   const requestedCriterion = params.get("criterion") as CriterionId;
@@ -68,12 +71,18 @@ export function ReportDetail({ id }: { id: string }) {
   const [issueOpen, setIssueOpen] = useState(false);
   const [note, setNote] = useState("");
   const [feedbackMessage, setFeedbackMessage] = useState("");
+  const [roadmapError, setRoadmapError] = useState(false);
   const [mobileTab, setMobileTab] = useState("feedback");
   const submission = state.submissions.find((s) => s.id === id);
   useEffect(() => {
     if (submission && !state.reportViews.includes(id))
       dispatch({ type: "report/view", id });
   }, [id, submission, state.reportViews, dispatch]);
+  useEffect(() => {
+    if (submission?.evaluation.provider === "local-mistral" && criterionIds.includes(requestedCriterion)) {
+      document.getElementById(`criterion-${requestedCriterion}`)?.scrollIntoView({ block: "start" });
+    }
+  }, [requestedCriterion, submission?.evaluation.provider]);
   if (!submission)
     return (
       <div className="container page-body">
@@ -88,6 +97,12 @@ export function ReportDetail({ id }: { id: string }) {
       </div>
     );
   const prompt = getPrompt(submission.promptId);
+  const localAI = submission.evaluation.provider === "local-mistral";
+  const mistral = submission.evaluation.mistralFeedback;
+  const translated = language === "vi" ? mistral?.translations : undefined;
+  const summary = translated?.overall || mistral?.feedback.overall || submission.evaluation.summary;
+  const improvement = translated?.improvement || mistral?.feedback.improvement;
+  const hasBreakdown = localAI && submission.evaluation.findings.some((finding) => finding.aspect);
   const findings = submission.evaluation.findings.filter(
     (f) => f.criterion === criterion,
   );
@@ -102,17 +117,39 @@ export function ReportDetail({ id }: { id: string }) {
     );
   const feedbackKey = `${id}:${selected?.id}`;
   const vote = state.feedbackVotes[feedbackKey];
-  function rate(vote: "helpful" | "unhelpful" | "issue") {
-    if (!selected) return;
-    const saved = dispatch({ type: "finding/vote", submissionId: id, findingId: selected.id, vote, ...(vote === "issue" ? { note } : {}) });
+  function rate(vote: "helpful" | "unhelpful" | "issue", finding = selected) {
+    if (!finding) return;
+    setFindingId(finding.id);
+    const saved = dispatch({ type: "finding/vote", submissionId: id, findingId: finding.id, vote, ...(vote === "issue" ? { note } : {}) });
     setFeedbackMessage(saved
       ? t("Cảm ơn phản hồi. Đã lưu trên thiết bị này; chưa gửi đến quản trị viên.", "Thank you. Saved on this device; it has not been sent to an administrator.")
       : t("Phản hồi chỉ được giữ trong tab này. Chưa lưu trên thiết bị; hãy thử lại.", "Your feedback is only held in this tab. Device storage failed; please try again."));
     if (saved) setIssueOpen(false);
   }
+  function inlineActions(finding: Finding) {
+    const key = `${id}:${finding.id}`;
+    const saved = state.feedbackVotes[key];
+    return <div className="annotation-actions feedback-votes">
+      <div>
+        <Link className="text-link" href={`/practice?submission=${id}&finding=${finding.id}`}>{t("Luyện điểm này", "Practise this point")}</Link>
+        <button aria-pressed={saved === "helpful"} onClick={() => rate("helpful", finding)}>{t("Hữu ích", "Helpful")}</button>
+        <button aria-pressed={saved === "unhelpful"} onClick={() => rate("unhelpful", finding)}>{t("Không hữu ích", "Not helpful")}</button>
+        <button onClick={() => { setFindingId(finding.id); setNote(state.feedbackNotes[key] ?? ""); setFeedbackMessage(""); setIssueOpen(true); }}>{t("Báo lỗi chấm", "Report an assessment issue")}</button>
+      </div>
+      {findingId === finding.id && feedbackMessage && <p role="status">{feedbackMessage}</p>}
+    </div>;
+  }
   function exportReport() {
     const s = submission!;
-    const report = `BANDCRAFT · ${s.isDemo ? t("BÁO CÁO MẪU", "SAMPLE REPORT") : t("BÁO CÁO CÁ NHÂN", "PERSONAL REPORT")}\nProvider: ${s.evaluation.provider} · Rubric: ${s.evaluation.rubricVersion}\nBand: ${s.evaluation.overall ?? "—"}\n${prompt?.text}\n${prompt?.instruction}\n\n${s.essay}\n\n${s.evaluation.summary}\n\n${s.evaluation.findings.map((f) => `${f.criterion}: ${f.title}\nDẫn chứng: ${f.evidence}\n${f.explanation}\nBước tiếp: ${f.action}`).join("\n\n")}\n\nKhông phải kết quả thi chính thức.`;
+    const scores = criterionIds.map((key) => `${key}: ${s.evaluation.scores[key] ?? "—"}`).join(" · ");
+    const notes = s.evaluation.findings.map((f) => [
+      `${f.criterion} · ${f.title}`,
+      f.paragraph ? `Đoạn ${f.paragraph}: ${f.evidence}` : `Dẫn chứng: ${f.evidence}`,
+      f.explanation, f.action, f.suggestion,
+    ].filter(Boolean).join("\n")).join("\n\n");
+    const localized = mistral ? [...criterionIds.map((c) => `${c}\n${translated?.[c] || mistral.feedback[c]}`), improvement].filter(Boolean).join("\n\n") : "";
+    const checks = s.evaluation.proofreading?.map((f) => `${t("Đoạn", "Paragraph")} ${f.paragraph} · ${f.evidence}: ${language === "en" ? f.explanationEn : f.explanation} ${f.suggestion ?? f.action}`).join("\n");
+    const report = `BANDCRAFT\nProvider: ${s.evaluation.provider} · Rubric: ${s.evaluation.rubricVersion}\nBand: ${s.evaluation.overall ?? "—"}\n${scores}\n${prompt?.text}\n${prompt?.instruction}\n\n${s.essay}\n\n${summary}\n\n${[localized, s.evaluation.rawFeedback ?? notes, checks].filter(Boolean).join("\n\n")}\n\nKhông phải kết quả thi chính thức.`;
     const url = URL.createObjectURL(
       new Blob([report], { type: "text/plain;charset=utf-8" }),
     );
@@ -130,8 +167,8 @@ export function ReportDetail({ id }: { id: string }) {
       <div className="report-heading">
         <div>
           <div className="flex gap-2 items-center mb-3">
-            <Badge tone={submission.isDemo ? "amber" : "green"}>
-              {submission.isDemo ? t("BÁO CÁO MẪU", "SAMPLE REPORT") : submission.evaluation.overall === null ? t("KIỂM TRA CƠ BẢN", "BASIC CHECKS") : t("BÁO CÁO CÁ NHÂN", "PERSONAL REPORT")}
+            <Badge tone={submission.isDemo || localAI ? "amber" : "green"}>
+              {submission.isDemo ? t("BÁO CÁO MẪU", "SAMPLE REPORT") : localAI ? t("AI LOCAL · THỬ NGHIỆM", "LOCAL AI · EXPERIMENTAL") : submission.evaluation.overall === null ? t("KIỂM TRA CƠ BẢN", "BASIC CHECKS") : t("BÁO CÁO CÁ NHÂN", "PERSONAL REPORT")}
             </Badge>
             <span className="muted text-xs">
               {formatDate(submission.createdAt)} · {submission.isDemo ? t("Dữ liệu mẫu", "Sample data") : t("Cá nhân", "Personal")}
@@ -143,6 +180,7 @@ export function ReportDetail({ id }: { id: string }) {
               <FileText size={14} />
               {countWords(submission.essay)} {t("từ", "words")}
             </span>
+            <span>{paragraphs(submission.essay).length} {t("đoạn", "paragraphs")}</span>
             <span>
               <Clock3 size={14} />
               {Math.ceil(submission.elapsedSeconds / 60)} {t("phút", "minutes")}
@@ -177,7 +215,7 @@ export function ReportDetail({ id }: { id: string }) {
       <div className="report-overview">
         <div className="report-overall">
           <span className="micro-label">
-            {submission.isDemo ? t("BAND MINH HỌA", "ILLUSTRATIVE BAND") : submission.evaluation.overall === null ? t("CHƯA CHẤM BAND", "NO BAND ASSESSMENT") : t("BAND ƯỚC LƯỢNG", "ESTIMATED BAND")}
+            {submission.isDemo ? t("BAND MINH HỌA", "ILLUSTRATIVE BAND") : localAI ? t("BAND AI THỬ NGHIỆM", "EXPERIMENTAL AI BAND") : submission.evaluation.overall === null ? t("CHƯA CHẤM BAND", "NO BAND ASSESSMENT") : t("BAND ƯỚC LƯỢNG", "ESTIMATED BAND")}
           </span>
           <strong>{submission.evaluation.overall?.toFixed(1) ?? "—"}</strong>
           <span>
@@ -190,11 +228,19 @@ export function ReportDetail({ id }: { id: string }) {
           <h2>
             {submission.isDemo
               ? t("Tập trung vào điều tạo ra khác biệt", "Focus on what makes a difference")
-              : t("Một điểm bắt đầu để tự đọc lại bài", "A starting point for reviewing your writing")}
+              : localAI ? t("Nhận xét", "Feedback") : t("Một điểm bắt đầu để tự đọc lại bài", "A starting point for reviewing your writing")}
           </h2>
-          <p>{submission.evaluation.summary}</p>
+          <p className="whitespace-pre-line" lang={mistral ? (translated?.overall ? "vi" : "en") : undefined}>{summary}</p>
+          {!submission.isDemo && <div className="mt-4">
+            <Button onClick={() => {
+              const saved = dispatch({ type: "roadmap/create", week: weekStart(), submissionId: submission.id });
+              setRoadmapError(!saved);
+              if (saved) router.push("/plan");
+            }}>{t("Đến với lộ trình học", "Go to my learning plan")} <ArrowRight size={16} /></Button>
+            {roadmapError && <p role="alert">{t("Chưa lưu được lộ trình. Hãy thử lại.", "The plan could not be saved. Try again.")}</p>}
+          </div>}
           <p className="sample-explanation">
-            {t("Nguồn kết quả", "Result provider")}: {submission.evaluation.provider === "curated-demo" ? t("Báo cáo mẫu biên soạn sẵn", "Curated demonstration") : t("Kiểm tra cơ bản · Không chấm band", "Basic checks · No band estimate")}.
+            {t("Nguồn kết quả", "Result provider")}: {submission.evaluation.provider === "curated-demo" ? t("Báo cáo mẫu biên soạn sẵn", "Curated demonstration") : mistral ? t("Mistral 7B chấm và giải thích điểm. Qwen dịch phần nhận xét sang tiếng Việt", "Mistral 7B scores and explains the bands. Qwen translates the feedback into Vietnamese") : hasBreakdown ? t("Báo cáo cũ · Mistral chấm điểm, Qwen viết nhận xét riêng", "Earlier report · Mistral scored and Qwen wrote separate feedback") : localAI ? t("Mistral local · Chưa hiệu chuẩn với giám khảo", "Local Mistral · Not calibrated against examiners") : t("Kiểm tra cơ bản · Không chấm band", "Basic checks · No band estimate")}.
             {" "}{t("Không có độ tin cậy chấm được cung cấp. Quan sát và câu hỏi tự rà soát không phải kết luận chấm IELTS; điểm minh họa hoặc ước lượng có thể sai, không phải kết quả thi chính thức.", "No assessment confidence is supplied. Observations and reflection questions are not IELTS judgments; illustrative or estimated scores may be wrong and are not official exam results.")}
           </p>
           {submission.isDemo && (
@@ -204,6 +250,7 @@ export function ReportDetail({ id }: { id: string }) {
           )}
         </div>
       </div>
+      {localAI ? <InlineReport essay={submission.essay} evaluation={submission.evaluation} prompt={prompt} renderActions={inlineActions} /> : <>
       {priorities.length > 0 && <section className="panel p-6 mb-6" aria-label={t("Điểm ưu tiên", "Priority points")}>
         <h2>{t("Tối đa 3 điểm để bắt đầu", "Up to 3 points to start with")}</h2>
         <p className="muted text-sm mt-2">{t("Quan sát cụ thể được xếp trước câu hỏi tự rà soát. Chọn một điểm để đọc dẫn chứng và luyện tiếp.", "Concrete observations come before reflection questions. Select a point to read the evidence and practise.")}</p>
@@ -213,6 +260,7 @@ export function ReportDetail({ id }: { id: string }) {
           </button></li>)}
         </ol>
       </section>}
+      <h2 className="mb-3">{t("Phân tích điểm theo tiêu chí", "Score breakdown")}</h2>
       <div
         className="criterion-tabs"
         role="tablist"
@@ -287,12 +335,12 @@ export function ReportDetail({ id }: { id: string }) {
           </div>
           <div className="review-essay essay-font" lang="en">
             {paragraphs(submission.essay).map((p, i) => (
-              <div key={i} className="essay-paragraph">
+              <div key={i} id={`essay-paragraph-${i + 1}`} className="essay-paragraph scroll-mt-24">
                 <span className="paragraph-number">
                   {(i + 1).toString().padStart(2, "0")}
                 </span>
                 <p>
-                  <HighlightedText text={p} evidence={selected?.evidence} />
+                  <HighlightedText text={p} evidence={!selected?.paragraph || selected.paragraph === i + 1 ? selected?.evidence : undefined} />
                 </p>
               </div>
             ))}
@@ -328,24 +376,33 @@ export function ReportDetail({ id }: { id: string }) {
               <>
                 <div className="finding-heading">
                   <Badge tone={criterion === "TR" ? "amber" : "green"}>
-                    {selected.kind === "observation"
+                    {selected.paragraph
+                      ? `${t("Đoạn", "Paragraph")} ${selected.paragraph}`
+                      : selected.kind === "observation"
                       ? t("Quan sát cụ thể", "Concrete observation")
                       : t("Góc tự rà soát", "Reflection prompt")}
                   </Badge>
                   <h3>{selected.title}</h3>
                 </div>
+                {selected.paragraph && (
+                  <a className="text-link" href={`#essay-paragraph-${selected.paragraph}`} onClick={(event) => {
+                    event.preventDefault();
+                    setMobileTab("essay");
+                    requestAnimationFrame(() => document.getElementById(`essay-paragraph-${selected.paragraph}`)?.scrollIntoView({ block: "center" }));
+                  }}>{t("Xem đoạn được tô sáng", "See the highlighted paragraph")}</a>
+                )}
                 <blockquote className="evidence-quote" lang="en">
                   <Quote size={18} />
                   <p>{selected.evidence}</p>
                 </blockquote>
                 <p className="finding-explanation">{selected.explanation}</p>
-                <div className="finding-action">
+                {(selected.action || selected.suggestion) && <div className="finding-action">
                   <Lightbulb size={18} />
                   <div>
-                    <strong>{t("Thử làm điều này", "Try this")}</strong>
-                    <p>{selected.action}</p>
+                    {selected.action && <><strong>{t("Thử làm điều này", "Try this")}</strong><p>{selected.action}</p></>}
+                    {selected.suggestion && <p className="mt-2"><strong className="block">{t("Gợi ý cách viết", "Suggested wording")}</strong><span lang="en">{selected.suggestion}</span></p>}
                   </div>
-                </div>
+                </div>}
                 <div className="feedback-votes">
                   <span>{t("Phản hồi có giúp bạn hiểu bài hơn?", "Did this feedback help you understand your writing?")}</span>
                   <div>
@@ -390,13 +447,22 @@ export function ReportDetail({ id }: { id: string }) {
           )}
         </aside>
       </div>
+      </>}
+      {improvement && <section className="panel p-6 mt-6">
+        <h2>{t("Hướng cải thiện", "Areas to improve")}</h2>
+        <p className="finding-explanation whitespace-pre-wrap mt-4" lang={translated?.improvement ? "vi" : "en"}>{improvement}</p>
+      </section>}
+      {submission.evaluation.rawFeedback && <details className="panel p-6 mt-6">
+        <summary>{t("Xem toàn bộ phản hồi gốc của Mistral (tiếng Anh)", "View the full original Mistral feedback (English)")}</summary>
+        <div className="finding-explanation whitespace-pre-wrap mt-4" lang="en">{submission.evaluation.rawFeedback}</div>
+      </details>}
       <Modal open={issueOpen} onClose={() => setIssueOpen(false)} title={t("Báo lỗi chấm", "Report an assessment issue")}>
         <p className="muted mb-4">{t("Ghi chú này chỉ lưu trong trình duyệt của bạn. Chưa có dịch vụ gửi báo lỗi đến quản trị viên; điểm số không thay đổi.", "This note is saved only in your browser. There is no service to send it to an administrator; scores will not change.")}</p>
         <label className="field-label" htmlFor="feedback-note">{t("Ghi chú (không bắt buộc)", "Note (optional)")}</label>
         <textarea id="feedback-note" className="input" rows={5} maxLength={1000} value={note} onChange={(event) => setNote(event.target.value)} aria-describedby="feedback-note-limit" />
         <p id="feedback-note-limit" className="muted text-xs">{note.length} / 1000</p>
         {feedbackMessage && <p role="status" className="inline-warning mt-3">{feedbackMessage}</p>}
-        <div className="flex justify-end gap-3 mt-6"><Button variant="secondary" onClick={() => setIssueOpen(false)}>{t("Hủy", "Cancel")}</Button><Button onClick={() => rate("issue")}>{t("Lưu báo lỗi trên thiết bị", "Save issue on this device")}</Button></div>
+        <div className="flex justify-end gap-3 mt-6"><Button variant="secondary" onClick={() => setIssueOpen(false)}>{t("Hủy", "Cancel")}</Button><Button onClick={() => rate("issue", submission.evaluation.findings.find((f) => f.id === findingId) ?? selected)}>{t("Lưu báo lỗi trên thiết bị", "Save issue on this device")}</Button></div>
       </Modal>
       <Modal
         open={deleteOpen}

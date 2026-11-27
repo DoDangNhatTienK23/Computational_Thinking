@@ -10,5 +10,6 @@ next-env.d.ts
 .artifacts/
 tmp/
 *.log
+__pycache__/
 .codex
 docs

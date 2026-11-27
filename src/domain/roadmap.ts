@@ -1,5 +1,23 @@
 import { practiceLevel } from "./level";
-import type { LearningState, WeeklyActivity, WeeklyPlan } from "./models";
+import { criteria, criterionIds, type Finding, type LearningState, type Submission, type WeeklyActivity, type WeeklyPlan } from "./models";
+
+const skillByCriterion = { TR: "argument", CC: "cohesion", LR: "precision", GRA: "sentence" } as const;
+
+export function practiceFindings(submission: Submission): Finding[] {
+  const { findings, proofreading, mistralFeedback, criterionFeedback } = submission.evaluation;
+  const notes = [...findings, ...(proofreading ?? [])];
+  for (const criterion of criterionIds) {
+    const id = `criterion-review-${criterion}`;
+    const original = mistralFeedback?.feedback[criterion] ?? criterionFeedback?.[criterion];
+    if (!original || notes.some((f) => f.id === id)) continue;
+    notes.push({
+      id, criterion, title: criteria[criterion].short, evidence: "", action: "",
+      explanation: mistralFeedback?.translations[criterion] ?? original, explanationEn: original,
+      kind: "reflection", skill: skillByCriterion[criterion],
+    });
+  }
+  return notes;
+}
 
 export function weekStart(date = new Date()): string {
   const monday = new Date(date.getFullYear(), date.getMonth(), date.getDate());
@@ -25,12 +43,34 @@ export function activityStatus(state: LearningState, activity: WeeklyActivity, w
   return state.practiceStatuses[key] ?? "pending";
 }
 
-export function buildWeeklyPlan(state: LearningState, week: string): WeeklyPlan {
-  const latest = state.submissions.filter((s) => !s.isDemo).sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
+export function buildWeeklyPlan(state: LearningState, week: string, source?: Submission): WeeklyPlan {
+  const latest = source ?? state.submissions.filter((s) => !s.isDemo).sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
   const activities: WeeklyActivity[] = [{ id: "write", kind: "write" }];
   if (latest) {
-    const findings = [...latest.evaluation.findings].sort((a, b) => Number(b.kind === "observation") - Number(a.kind === "observation"));
-    for (const finding of findings.slice(0, 3)) activities.push({ id: `${latest.id}:${finding.id}`, kind: "practice", submissionId: latest.id, findingId: finding.id, level: practiceLevel(state, latest, finding).level });
+    const isAI = latest.evaluation.provider === "local-mistral";
+    const findings = isAI ? prioritizedFeedback(state, latest) : [...latest.evaluation.findings]
+      .sort((a, b) => Number(b.kind === "observation") - Number(a.kind === "observation"));
+    const practice: WeeklyActivity[] = findings.slice(0, 3).map((finding) => ({
+      id: `${latest.id}:${finding.id}`, kind: "practice", submissionId: latest.id,
+      findingId: finding.id, level: practiceLevel(state, latest, finding).level,
+    }));
+    if (source) activities.unshift(...practice);
+    else activities.push(...practice);
   } else activities.push({ id: "guide", kind: "guide" });
-  return { week, targetBand: state.profile.targetBand, activities };
+  return { week, targetBand: state.profile.targetBand, sourceSubmissionId: source?.id, activities };
+}
+
+function prioritizedFeedback(state: LearningState, submission: Submission) {
+  const { scores } = submission.evaluation;
+  const actionable = (finding: Finding) => Boolean(finding.action || finding.suggestion);
+  const priorityBand = (finding: Finding) => scores[finding.criterion] ?? Infinity;
+  const selected = new Map<Finding["skill"], Finding>();
+  const candidates = practiceFindings(submission).filter((finding) =>
+    actionable(finding) || (priorityBand(finding) < state.profile.targetBand && !finding.evidence),
+  );
+  candidates.sort((a, b) => Number(actionable(b)) - Number(actionable(a)) || priorityBand(a) - priorityBand(b));
+  for (const finding of candidates) {
+    if (!selected.has(finding.skill)) selected.set(finding.skill, finding);
+  }
+  return [...selected.values()];
 }

@@ -8,7 +8,7 @@ export function createHttpEvaluator(request: typeof fetch = fetch): Evaluator {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ essay, promptId }),
-        signal: AbortSignal.timeout(20000),
+        signal: AbortSignal.timeout(330000),
       });
       const result: unknown = await response.json();
       if (!response.ok) {
