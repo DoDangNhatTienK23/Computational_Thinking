@@ -4,11 +4,16 @@ import { useEffect, useState, type ReactNode } from "react";
 import { authClient } from "@/auth/client";
 import { LearningProvider } from "./learning-provider";
 import { AppShell } from "./app-shell";
+import { CatalogProvider } from "./catalog-provider";
+import type { Catalog } from "@/domain/content";
+import type { AccountData } from "@/server/repositories/account";
 
 export interface AccountUser { id: string; name: string; email: string; isAdmin: boolean }
 
-export function AccountSession({ user, googleEnabled, children }: {
+export function AccountSession({ user, account, catalog, googleEnabled, children }: {
   user: AccountUser;
+  account: AccountData;
+  catalog: Catalog;
   googleEnabled: boolean;
   children: ReactNode;
 }) {
@@ -41,12 +46,14 @@ export function AccountSession({ user, googleEnabled, children }: {
       </main>}
       {/* Keep unsaved edits mounted while a temporary session check fails. */}
       <div hidden={!sessionReady} inert={!sessionReady}>
-        <LearningProvider key={user.id} userId={user.id} userName={user.name}>
-          {signOutError && <p className="storage-alert" role="alert">{signOutError}</p>}
-          <AppShell account={user} googleEnabled={googleEnabled} onSignOut={signOut} signingOut={signingOut}>
-            {children}
-          </AppShell>
-        </LearningProvider>
+        <CatalogProvider catalog={catalog}>
+          <LearningProvider key={user.id} userId={user.id} account={account}>
+            {signOutError && <p className="storage-alert" role="alert">{signOutError}</p>}
+            <AppShell account={user} googleEnabled={googleEnabled} onSignOut={signOut} signingOut={signingOut}>
+              {children}
+            </AppShell>
+          </LearningProvider>
+        </CatalogProvider>
       </div>
     </>
   );

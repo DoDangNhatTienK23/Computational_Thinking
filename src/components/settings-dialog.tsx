@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Download, Upload, Check, AlertCircle, Trash2, HardDrive } from "lucide-react";
 import { useLearning } from "./learning-provider";
 import { useLocale } from "./locale";
+import { PasswordSection } from "./password-section";
 import { Modal, Button, Badge } from "./ui";
 import { authClient } from "@/auth/client";
 import { stateSchema } from "@/domain/models";
@@ -16,12 +17,13 @@ export function SettingsDialog({ open, onClose, account, googleEnabled, googleNo
   googleEnabled: boolean;
   googleNotice?: string;
 }) {
-  const { state, dispatch, reset, importData, legacyAvailable, importLegacy } = useLearning();
+  const { state, saveProfile, reset, importData, legacyAvailable, importLegacy } = useLearning();
   const { t } = useLocale();
   const [message, setMessage] = useState("");
   const [confirmReset, setConfirmReset] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const [linking, setLinking] = useState(false);
+  const [savingProfile, setSavingProfile] = useState(false);
   const [googleLinked, setGoogleLinked] = useState(false);
   useEffect(() => {
     if (!open || !googleEnabled) return;
@@ -57,10 +59,10 @@ export function SettingsDialog({ open, onClose, account, googleEnabled, googleNo
   return (
     <Modal open={open} onClose={onClose} title={t("Hồ sơ & cài đặt", "Profile & settings")}>
       <div className="settings-section">
-        <Badge tone="green"><HardDrive size={12} /> {t("Lưu trên thiết bị này", "Stored on this device")}</Badge>
+        <Badge tone="green"><HardDrive size={12} /> {t("Bài viết lưu trên thiết bị này", "Essays stored on this device")}</Badge>
         <p className="muted mt-3">{t(
-          "Bài viết và bài luyện được lưu riêng cho tài khoản trên trình duyệt này, chưa đồng bộ giữa thiết bị. Hãy xuất bản sao trước khi đổi trình duyệt hoặc xóa dữ liệu web.",
-          "Essays and practice are stored for your account in this browser, without device sync. Export a backup before switching browsers or clearing website data.",
+          "Hồ sơ và đề đã lưu nằm trong tài khoản. Bài viết, báo cáo và bài luyện còn lưu trên trình duyệt này, chưa đồng bộ giữa thiết bị. Hãy xuất bản sao trước khi đổi trình duyệt hoặc xóa dữ liệu web.",
+          "Your profile and saved prompts are stored in your account. Essays, reports and practice are still stored in this browser, without device sync. Export a backup before switching browsers or clearing website data.",
         )}</p>
         {googleEnabled && <Button variant="secondary" className="mt-3" disabled={linking || googleLinked} onClick={linkGoogle}>
           {googleLinked ? t("Google đã liên kết", "Google linked") : linking ? t("Đang liên kết…", "Linking…") : t("Liên kết tài khoản Google", "Link Google account")}
@@ -79,7 +81,7 @@ export function SettingsDialog({ open, onClose, account, googleEnabled, googleNo
           }}>{t("Nhập dữ liệu cũ của tôi", "Import my old data")}</Button>
         </div></div>}
       </div>
-      <form key={JSON.stringify(state.profile)} onSubmit={(event) => {
+      <form key={JSON.stringify(state.profile)} onSubmit={async (event) => {
         event.preventDefault();
         const data = new FormData(event.currentTarget);
         const name = String(data.get("name")).trim();
@@ -99,11 +101,13 @@ export function SettingsDialog({ open, onClose, account, googleEnabled, googleNo
           setMessage(t("Hồ sơ không hợp lệ. Tên tối đa 60 ký tự, band từ 4.0 đến 9.0 với bước 0.5.", "Invalid profile. Use a name up to 60 characters and a target band from 4.0 to 9.0 in 0.5 steps."));
           return;
         }
-        const saved = dispatch({ type: "profile/update", profile: profile.data });
         const english = data.get("language") === "en";
+        setSavingProfile(true);
+        const saved = await saveProfile(profile.data);
+        setSavingProfile(false);
         setMessage(saved
-          ? english ? "Profile saved on this device." : "Đã lưu hồ sơ trên thiết bị này."
-          : english ? "Changes are kept in this tab. Export a backup because browser storage is unavailable." : "Thay đổi đang giữ trong tab này. Hãy xuất bản sao vì thiết bị chưa lưu được.");
+          ? english ? "Profile saved to your account." : "Đã lưu hồ sơ vào tài khoản."
+          : english ? "The profile was not saved. Check your connection and try again." : "Chưa lưu được hồ sơ. Hãy kiểm tra kết nối và thử lại.");
       }}>
         <label className="field-label" htmlFor="profile-email">Email</label>
         <input id="profile-email" className="input" type="email" value={account.email} readOnly />
@@ -129,12 +133,13 @@ export function SettingsDialog({ open, onClose, account, googleEnabled, googleNo
           <input type="checkbox" name="privateProfile" defaultChecked={state.profile.privateProfile} aria-describedby="profile-privacy" />
           <span>{t("Ẩn danh tính trên thanh điều hướng", "Hide identity in navigation")}</span>
         </label>
-        <p id="profile-privacy" className="muted text-sm mt-2">{t("Bật mặc định: ẩn tên và chữ viết tắt trên thanh điều hướng khi dùng chung màn hình. Cài đặt này chỉ áp dụng trên trình duyệt này; không tạo hồ sơ công khai hay chia sẻ bài viết.", "On by default: hides your name and initials in navigation when sharing your screen. This browser-only setting does not publish a profile or share essays.")}</p>
-        <Button type="submit" className="mt-5"><Check size={16} /> {t("Lưu hồ sơ", "Save profile")}</Button>
+        <p id="profile-privacy" className="muted text-sm mt-2">{t("Bật mặc định: ẩn tên và chữ viết tắt trên thanh điều hướng khi dùng chung màn hình. Cài đặt này không tạo hồ sơ công khai hay chia sẻ bài viết.", "On by default: hides your name and initials in navigation when sharing your screen. This setting does not publish a profile or share essays.")}</p>
+        <Button type="submit" className="mt-5" disabled={savingProfile}><Check size={16} /> {t("Lưu hồ sơ", "Save profile")}</Button>
       </form>
+      <PasswordSection open={open} />
       <div className="settings-section">
         <h3>{t("Dữ liệu học tập", "Learning data")}</h3>
-        <p className="muted mt-2 mb-4">{t("Bản sao gồm nháp, bài nộp, bài luyện và mục tiêu. Nhập bản sao sẽ thay thế dữ liệu hiện tại.", "Backups include drafts, submissions, practice and goals. Importing replaces your current learning data.")}</p>
+        <p className="muted mt-2 mb-4">{t("Bản sao gồm nháp, bài nộp và bài luyện. Nhập bản sao sẽ thay thế các dữ liệu này; hồ sơ và đề đã lưu trong tài khoản giữ nguyên.", "Backups include drafts, submissions and practice. Importing replaces them; the profile and saved prompts in your account stay unchanged.")}</p>
         <div className="flex flex-wrap gap-2">
           <Button variant="secondary" onClick={exportData}><Download size={16} /> {t("Xuất bản sao", "Export backup")}</Button>
           <Button variant="secondary" onClick={() => fileRef.current?.click()}><Upload size={16} /> {t("Nhập bản sao", "Import backup")}</Button>
@@ -162,7 +167,7 @@ export function SettingsDialog({ open, onClose, account, googleEnabled, googleNo
       </div>
       <div className="danger-zone">
         <div className="flex items-center gap-2"><Trash2 size={16} /><h3>{t("Đặt lại dữ liệu cục bộ", "Reset local learning data")}</h3></div>
-        <p className="muted mt-2">{t("Xóa dữ liệu học tập trên trình duyệt này và đưa về dữ liệu mẫu. Tài khoản đăng nhập vẫn được giữ.", "Replaces learning data in this browser with sample data. Your sign-in account is kept.")}</p>
+        <p className="muted mt-2">{t("Xóa dữ liệu học tập trên trình duyệt này và đưa về dữ liệu mẫu. Tài khoản, hồ sơ và đề đã lưu vẫn được giữ.", "Replaces learning data in this browser with sample data. Your account, profile and saved prompts are kept.")}</p>
         {confirmReset ? <div className="mt-4">
           <p className="text-sm mb-3 font-semibold">{t("Dữ liệu cá nhân sẽ bị xóa. Bạn đã xuất bản sao cần giữ?", "Your personal learning data will be removed. Have you exported anything you want to keep?")}</p>
           <div className="flex gap-2">

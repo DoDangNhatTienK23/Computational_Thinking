@@ -31,7 +31,7 @@ import {
   countWords,
   remainingTime,
 } from "@/domain/models";
-import { getPrompt } from "@/data/prompts";
+import { useCatalog } from "@/components/catalog-provider";
 import { learningProgress } from "@/domain/learning";
 
 const icons = { TR: ListChecks, CC: Network, LR: BookOpen, GRA: SpellCheck };
@@ -46,6 +46,7 @@ export default function Dashboard() {
   const { state } = useLearning();
   const { t } = useLocale();
   const sample = state.submissions.find((s) => s.isDemo);
+  const { getPrompt } = useCatalog();
   const draftPrompt = state.draft ? getPrompt(state.draft.promptId) : null;
   const progress = learningProgress(state);
   const { personal, latest } = progress;

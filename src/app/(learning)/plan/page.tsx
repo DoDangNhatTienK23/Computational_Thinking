@@ -6,8 +6,7 @@ import { ArrowRight, Check, Clock3, Info, PenLine, RotateCcw } from "lucide-reac
 import { useLearning } from "@/components/learning-provider";
 import { useLocale } from "@/components/locale";
 import { Badge, Button, PageIntro } from "@/components/ui";
-import { exerciseFor, exercises } from "@/data/exercises";
-import { getPrompt } from "@/data/prompts";
+import { useCatalog } from "@/components/catalog-provider";
 import { criteria, levels } from "@/domain/models";
 import { practiceLevel } from "@/domain/level";
 import { activityStatus, buildWeeklyPlan, practiceFindings, weekStart } from "@/domain/roadmap";
@@ -15,6 +14,7 @@ import { activityStatus, buildWeeklyPlan, practiceFindings, weekStart } from "@/
 export default function Plan() {
   const { state, dispatch, ready, storageError } = useLearning();
   const { t } = useLocale();
+  const { getPrompt, getExercise, exerciseTitle } = useCatalog();
   const [currentWeek] = useState(() => weekStart());
   const [selectedWeek, setSelectedWeek] = useState(currentWeek);
   useEffect(() => {
@@ -51,12 +51,12 @@ export default function Plan() {
             const finding = submission && practiceFindings(submission).find((f) => f.id === activity.findingId);
             const practice = submission && finding ? practiceLevel(state, submission, finding) : undefined;
             const level = activity.level ?? practice?.level;
-            const focus = finding && level && !finding.suggestion ? finding.action || exerciseFor(finding.skill, level).focus[0] : undefined;
+            const focus = finding && level && !finding.suggestion ? finding.action || getExercise(finding.skill, level)?.focus[0] : undefined;
             const criterion = finding ? criteria[finding.criterion] : undefined;
             const band = finding ? submission?.evaluation.scores[finding.criterion] : undefined;
             const unavailable = activity.kind === "practice" && !finding;
             const status = activityStatus(state, activity, selectedWeek);
-            const title = activity.kind === "write" ? t("Viết một bài Task 2", "Write a Task 2 essay") : activity.kind === "guide" ? t("Hiểu bốn tiêu chí chấm", "Understand the four criteria") : finding ? t(exercises[finding.skill].title, `Practice ${finding.criterion}`) : t("Bài luyện không còn khả dụng", "Practice is no longer available");
+            const title = activity.kind === "write" ? t("Viết một bài Task 2", "Write a Task 2 essay") : activity.kind === "guide" ? t("Hiểu bốn tiêu chí chấm", "Understand the four criteria") : finding ? t(exerciseTitle(finding.skill) ?? `Luyện ${finding.criterion}`, `Practice ${finding.criterion}`) : t("Bài luyện không còn khả dụng", "Practice is no longer available");
             const href = activity.kind === "write" ? state.draft ? "/workspace" : "/library" : activity.kind === "guide" ? "/guide" : `/practice?${new URLSearchParams({ submission: activity.submissionId ?? "", finding: activity.findingId ?? "", week: selectedWeek })}`;
             return <article className={`plan-step panel ${status === "done" ? "done" : ""}`} key={activity.id}>
               <div className="plan-number">{status === "done" ? <Check size={21} /> : String(i + 1).padStart(2, "0")}</div>
@@ -75,7 +75,7 @@ export default function Plan() {
         </section>
         <aside className="plan-aside">
           <div className="plan-goal"><span className="eyebrow">{t("MỤC TIÊU TUẦN", "WEEKLY GOAL")}</span><div className="plan-band">{plan.targetBand.toFixed(1)}<span>{t("Band mục tiêu", "Target band")}</span></div><p>{t("Hoàn thành một bài viết và luyện các điểm cần rà soát. Kế hoạch là gợi ý; bạn chủ động chọn nhịp học.", "Complete an essay and practice the points you want to review. You choose your own pace.")}</p></div>
-          <div className="panel p-6 mt-5"><h2 className="text-lg">{t("Đã lưu để làm sau", "Saved for later")}</h2>{saved.length ? saved.map(({ key, submission, finding }) => <Link className="text-link mt-4" key={key} href={`/practice?submission=${submission.id}&finding=${finding.id}`}>{t(exercises[finding.skill].title, `Practice ${finding.criterion}`)}<ArrowRight size={14} /></Link>) : <p className="muted mt-3">{t("Chưa có bài luyện đã lưu.", "No saved activities yet.")}</p>}<p className="muted text-sm mt-5">{t("Kế hoạch và trạng thái được lưu trên trình duyệt này. Bản POC chưa đồng bộ nhiều thiết bị.", "Plans and activity statuses are saved in this browser. Cross-device sync is not available yet.")}</p></div>
+          <div className="panel p-6 mt-5"><h2 className="text-lg">{t("Đã lưu để làm sau", "Saved for later")}</h2>{saved.length ? saved.map(({ key, submission, finding }) => <Link className="text-link mt-4" key={key} href={`/practice?submission=${submission.id}&finding=${finding.id}`}>{t(exerciseTitle(finding.skill) ?? `Luyện ${finding.criterion}`, `Practice ${finding.criterion}`)}<ArrowRight size={14} /></Link>) : <p className="muted mt-3">{t("Chưa có bài luyện đã lưu.", "No saved activities yet.")}</p>}<p className="muted text-sm mt-5">{t("Kế hoạch và trạng thái được lưu trên trình duyệt này. Bản POC chưa đồng bộ nhiều thiết bị.", "Plans and activity statuses are saved in this browser. Cross-device sync is not available yet.")}</p></div>
         </aside>
       </div>
     </div>

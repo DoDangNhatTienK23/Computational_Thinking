@@ -20,6 +20,8 @@ import { stateSchema, draftsConflict, type LearningState, type Draft } from "@/d
 import type { LearningAction } from "@/domain/learning";
 import type { LearningRepository } from "@/repositories/learning-repository";
 import { applyAndPersist } from "@/services/learning-state";
+import { sendBookmark, sendProfile } from "@/services/account-api";
+import type { AccountData, Profile } from "@/server/repositories/account";
 
 interface LearningContextValue {
   state: LearningState;
@@ -31,18 +33,27 @@ interface LearningContextValue {
   importData: (text: string) => void;
   legacyAvailable: boolean;
   importLegacy: () => void;
+  /** Lỗi khi ghi đề đã lưu lên máy chủ. */
+  syncError: string | null;
+  saveProfile: (profile: Profile) => Promise<boolean>;
+  toggleBookmark: (promptId: string) => Promise<void>;
 }
 const LearningContext = createContext<LearningContextValue | null>(null);
-export function LearningProvider({ children, userId, userName }: {
+export function LearningProvider({ children, userId, account }: {
   children: ReactNode;
   userId: string;
-  userName: string;
+  account: AccountData;
 }) {
   const storageKey = accountStorageKey(userId);
-  const initial = useCallback(() => {
-    const seed = createSeed();
-    return { ...seed, profile: { ...seed.profile, name: userName.slice(0, 60) || "Bạn" } };
-  }, [userName]);
+  // Hồ sơ và đề đã lưu lấy từ máy chủ; bản trong trình duyệt không được ghi đè.
+  const server = useRef(account);
+  const fromServer = useCallback(
+    (value: LearningState): LearningState => ({ ...value, ...server.current }),
+    [],
+  );
+  const initial = useCallback(() => fromServer(createSeed()), [fromServer]);
+  const [syncError, setSyncError] = useState<string | null>(null);
+  const bookmarkQueue = useRef(Promise.resolve());
   const [state, setState] = useState<LearningState>(initial);
   const [ready, setReady] = useState(false);
   const [storageError, setStorageError] = useState<string | null>(null);
@@ -57,8 +68,8 @@ export function LearningProvider({ children, userId, userName }: {
       repository.current = new BrowserLearningRepository(window.localStorage, storageKey);
       const saved = repository.current.load();
       if (saved) {
-        current.current = saved;
-        setState(saved);
+        current.current = fromServer(saved);
+        setState(current.current);
       }
       setLegacyAvailable(window.localStorage.getItem(STORAGE_KEY) !== null);
     } catch {
@@ -76,7 +87,8 @@ export function LearningProvider({ children, userId, userName }: {
       if (event.key !== storageKey && event.key !== null) return;
       if (conflictDetected.current) return;
       try {
-        const incoming = repository.current?.load() ?? initial();
+        const stored = repository.current?.load();
+        const incoming = stored ? fromServer(stored) : initial();
         if (locallyEditedDraft.current === current.current.draft?.id && draftsConflict(current.current.draft, incoming.draft)) {
           conflictDetected.current = true;
           corrupt.current = true;
@@ -98,7 +110,7 @@ export function LearningProvider({ children, userId, userName }: {
     };
     window.addEventListener("storage", sync);
     return () => window.removeEventListener("storage", sync);
-  }, [storageKey, initial]);
+  }, [storageKey, initial, fromServer]);
   const dispatch = useCallback(
     (action: LearningAction) => {
       const result = applyAndPersist(
@@ -154,23 +166,65 @@ export function LearningProvider({ children, userId, userName }: {
     const restored = stateSchema.parse(JSON.parse(text));
     if (!repository.current)
       repository.current = new BrowserLearningRepository(window.localStorage, storageKey);
-    repository.current.save(restored);
+    const merged = fromServer(restored);
+    repository.current.save(merged);
     corrupt.current = false;
     conflictDetected.current = false;
-    current.current = restored;
-    setState(restored);
+    current.current = merged;
+    setState(merged);
     setStorageError(null);
-  }, [storageKey]);
+  }, [storageKey, fromServer]);
   const importLegacy = useCallback(() => {
     if (!repository.current) throw new Error("Storage unavailable");
-    const restored = importLegacyLearningData(window.localStorage, repository.current);
+    const restored = fromServer(importLegacyLearningData(window.localStorage, repository.current));
     current.current = restored;
     setState(restored);
     corrupt.current = false;
     conflictDetected.current = false;
     setStorageError(null);
     setLegacyAvailable(false);
-  }, []);
+  }, [fromServer]);
+  const saveProfile = useCallback(
+    async (profile: Profile) => {
+      try {
+        const saved = await sendProfile(profile);
+        server.current = { ...server.current, profile: saved };
+        dispatch({ type: "profile/update", profile: saved });
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    [dispatch],
+  );
+  const toggleBookmark = useCallback(
+    (promptId: string) => {
+      const apply = (saved: boolean) => {
+        if (server.current.bookmarks.includes(promptId) === saved) return;
+        const bookmarks = saved
+          ? [...server.current.bookmarks, promptId]
+          : server.current.bookmarks.filter((id) => id !== promptId);
+        server.current = { ...server.current, bookmarks };
+        dispatch({ type: "bookmark/toggle", promptId });
+      };
+      const wanted = !server.current.bookmarks.includes(promptId);
+      apply(wanted); // hiện ngay, hoàn lại nếu máy chủ từ chối
+      // Gửi lần lượt để bấm nhanh nhiều lần vẫn đúng thứ tự.
+      bookmarkQueue.current = bookmarkQueue.current.then(async () => {
+        try {
+          await sendBookmark(promptId, wanted);
+          setSyncError(null);
+        } catch {
+          apply(!wanted);
+          setSyncError(current.current.profile.language === "en"
+            ? "Your saved prompts could not be updated. Check your connection and try again."
+            : "Chưa cập nhật được đề đã lưu. Hãy kiểm tra kết nối và thử lại.");
+        }
+      });
+      return bookmarkQueue.current;
+    },
+    [dispatch],
+  );
   return (
     <LearningContext.Provider
       value={{
@@ -183,6 +237,9 @@ export function LearningProvider({ children, userId, userName }: {
         importData,
         legacyAvailable,
         importLegacy,
+        syncError,
+        saveProfile,
+        toggleBookmark,
       }}
     >
       {children}

@@ -23,7 +23,7 @@ import {
 import { useLearning } from "./learning-provider";
 import { useLocale } from "./locale";
 import { Badge, Button, Modal, EmptyState } from "./ui";
-import { getPrompt } from "@/data/prompts";
+import { useCatalog } from "./catalog-provider";
 import {
   newDraft,
   remainingTime,
@@ -37,6 +37,7 @@ import {
 export function Workspace() {
   const { state, dispatch, updateDraft, storageError, ready } = useLearning();
   const { t, language } = useLocale();
+  const { getPrompt } = useCatalog();
   const router = useRouter();
   const search = useSearchParams();
   const requested = search.get("prompt");
@@ -81,7 +82,7 @@ export function Workspace() {
   useEffect(() => {
     if (!ready || initialized.current === requestKey) return;
     initialized.current = requestKey;
-    if (!requested || !getPrompt(requested)) return;
+    if (!requested || !getPrompt(requested)?.available) return;
     const original = revision
       ? state.submissions.find((s) => s.id === revision)
       : undefined;
@@ -95,7 +96,7 @@ export function Workspace() {
         essay: original?.essay,
         revisionOf: original?.id,
       });
-  }, [requestKey, requested, revision, draft, state.submissions, ready]);
+  }, [requestKey, requested, revision, draft, state.submissions, ready, getPrompt]);
   useEffect(() => {
     if (!draft?.deadlineAt) return;
     const tick = window.setInterval(() => setNow(Date.now()), 1000);
@@ -165,7 +166,7 @@ export function Workspace() {
         <div className="panel">
           <EmptyState
             title={
-              requested && !getPrompt(requested)
+              requested && !getPrompt(requested)?.available
                 ? t("Đề này không có trong thư viện", "This prompt is not in the library")
                 : t("Một trang giấy mới đang chờ bạn", "A blank page is waiting for you")
             }

@@ -7,10 +7,11 @@ import { useLearning } from "@/components/learning-provider";
 import { useLocale } from "@/components/locale";
 import { PageIntro, EmptyState, Button } from "@/components/ui";
 import { SubmissionCard } from "@/components/submission-card";
-import { getPrompt } from "@/data/prompts";
+import { useCatalog } from "@/components/catalog-provider";
 
 export default function Reports() {
   const { state } = useLearning();
+  const { getPrompt } = useCatalog();
   const { t } = useLocale();
   const [filter, setFilter] = useState("all");
   const [search, setSearch] = useState("");

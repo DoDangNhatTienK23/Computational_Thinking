@@ -21,7 +21,10 @@ export class LocalEvaluationError extends Error {
   constructor(message: string, readonly status = 503) { super(message); }
 }
 
-export function createLocalEvaluator(baseURL: string, token: string | undefined, request: typeof fetch = fetch): Evaluator {
+export function createLocalEvaluator(
+  baseURL: string, token: string | undefined, request: typeof fetch = fetch,
+  findPrompt: (id: string) => { text: string; instruction: string } | undefined = getPrompt,
+): Evaluator {
   let origin: URL;
   try { origin = new URL(baseURL); } catch { throw new LocalEvaluationError("LLM_BASE_URL trong .env.local không hợp lệ."); }
   if (origin.protocol !== "http:" || !["127.0.0.1", "localhost"].includes(origin.hostname) || origin.username || origin.password || origin.search || origin.hash || origin.pathname !== "/")
@@ -29,7 +32,7 @@ export function createLocalEvaluator(baseURL: string, token: string | undefined,
   if (!token || token.length < 32) throw new LocalEvaluationError("Chưa cấu hình LLM_API_TOKEN trong .env.local.");
   return {
     async evaluate(essay, promptId) {
-      const prompt = getPrompt(promptId);
+      const prompt = findPrompt(promptId);
       if (!prompt) throw new LocalEvaluationError("Đề bài không hợp lệ.", 400);
       let response: Response;
       try {

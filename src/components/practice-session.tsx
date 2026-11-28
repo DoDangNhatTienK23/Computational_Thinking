@@ -17,7 +17,7 @@ import {
 import { useLearning } from "./learning-provider";
 import { useLocale } from "./locale";
 import { Badge, Button, EmptyState, Modal } from "./ui";
-import { exerciseFor } from "@/data/exercises";
+import { useCatalog } from "./catalog-provider";
 import { countWords, criteria, levels, paragraphs } from "@/domain/models";
 import { practiceSessionState } from "@/domain/learning";
 import { practiceLevel } from "@/domain/level";
@@ -33,6 +33,7 @@ function PracticeSessionContent() {
   const params = useSearchParams();
   const { state, dispatch, storageError } = useLearning();
   const { language, t } = useLocale();
+  const { getExercise } = useCatalog();
   const router = useRouter();
   const submissionId = params.get("submission");
   const submission = state.submissions.find((s) => s.id === submissionId);
@@ -75,7 +76,20 @@ function PracticeSessionContent() {
   const activity = plan?.activities.find((item) => item.kind === "practice" && item.submissionId === submission.id && item.findingId === finding.id);
   const assigned = practiceLevel(state, submission, finding);
   const level = activity?.level ?? assigned.level;
-  const exercise = exerciseFor(finding.skill, level);
+  const exercise = getExercise(finding.skill, level);
+  if (!exercise)
+    return (
+      <div className="container page-body">
+        <div className="panel">
+          <EmptyState
+            title={t("Bài luyện này tạm thời chưa có", "This exercise is not available right now")}
+            description={t("Ngân hàng bài luyện chưa có bài đang mở cho kỹ năng và mức này.", "There is no published exercise for this skill and level yet.")}
+            href="/plan"
+            label={t("Về lộ trình", "Back to your plan")}
+          />
+        </div>
+      </div>
+    );
   const target = (activity?.level && plan ? plan.targetBand : state.profile.targetBand).toFixed(1);
   const targeted = Boolean(finding.evidence && (finding.suggestion || (finding.paragraph && finding.action)));
   const paragraph = targeted && finding.paragraph ? paragraphs(submission.essay)[finding.paragraph - 1] : undefined;

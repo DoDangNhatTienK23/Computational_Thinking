@@ -3,7 +3,7 @@ import "server-only";
 import { cache } from "react";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { Pool } from "pg";
+import { getPool } from "@/server/db";
 import { createAuth } from "./create-auth";
 import { authConfiguration } from "./config";
 import { resetMailer } from "./mailer";
@@ -12,12 +12,8 @@ let instance: ReturnType<typeof createAuth> | undefined;
 
 export function getAuth() {
   if (instance) return instance;
-  const { databaseURL, ...options } = authConfiguration(process.env);
-  instance = createAuth({
-    ...options,
-    database: new Pool({ connectionString: databaseURL }),
-    sendResetLink: resetMailer(process.env),
-  });
+  const { secret, baseURL, google } = authConfiguration(process.env);
+  instance = createAuth({ secret, baseURL, google, database: getPool(), sendResetLink: resetMailer(process.env) });
   return instance;
 }
 

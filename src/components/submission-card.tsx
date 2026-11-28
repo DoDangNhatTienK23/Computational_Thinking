@@ -1,11 +1,12 @@
 "use client";
 import Link from "next/link";
 import { ArrowRight, Clock3, FileText, CheckCheck } from "lucide-react";
-import { getPrompt } from "@/data/prompts";
+import { useCatalog } from "./catalog-provider";
 import { countWords, formatDate, type Submission } from "@/domain/models";
 import { Badge } from "./ui";
 
 export function SubmissionCard({ submission }: { submission: Submission }) {
+  const { getPrompt } = useCatalog();
   const prompt = getPrompt(submission.promptId);
   return (
     <article className="submission-card">

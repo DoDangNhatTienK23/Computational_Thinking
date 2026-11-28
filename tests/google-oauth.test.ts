@@ -5,6 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { createAuth } from "../src/auth/create-auth";
 import { memoryDatabase } from "./helpers/memory-database";
 import { AuthForm } from "../src/components/auth-form";
+import { REAUTH_WINDOW_MS, setFirstPassword } from "../src/auth/set-password";
 
 const base = "http://localhost:3000";
 
@@ -47,7 +48,7 @@ async function setupGoogle() {
     return url.searchParams.get("state")!;
   }
   const callback = (state: string) => request(`/callback/google?code=synthetic-code&state=${encodeURIComponent(state)}`);
-  return { request, start, callback, identity, cookies, context, exchanges: () => exchanges };
+  return { auth, request, start, callback, identity, cookies, context, exchanges: () => exchanges };
 }
 
 test("Google callback creates a consented account, then returns the same user on later login", async () => {
@@ -145,4 +146,17 @@ test("a disabled account cannot sign in with Google", async () => {
   assert.equal(response.status, 302);
   assert.equal(new URL(response.headers.get("location")!, base).searchParams.get("error"), "account_unavailable");
   assert.equal(await (await app.request("/get-session")).json(), null);
+});
+
+test("a Google-only account sets its first password only right after signing in", async () => {
+  const app = await setupGoogle();
+  await app.callback(await app.start());
+  const headers = () => new Headers({ cookie: [...app.cookies].map(([k, v]) => `${k}=${v}`).join("; "), origin: base });
+  assert.equal(await setFirstPassword(app.auth, new Headers(), "first-password-1"), "unauthenticated");
+  assert.equal(await setFirstPassword(app.auth, headers(), "first-password-1", Date.now() + REAUTH_WINDOW_MS + 1000), "reauth_required");
+  assert.equal(await setFirstPassword(app.auth, headers(), "short"), "invalid");
+  assert.equal(await setFirstPassword(app.auth, headers(), "first-password-1"), "ok");
+  assert.equal(await setFirstPassword(app.auth, headers(), "second-password-2"), "already_set");
+  app.cookies.clear();
+  assert.equal((await app.request("/sign-in/email", { email: app.identity.email, password: "first-password-1" })).status, 200);
 });

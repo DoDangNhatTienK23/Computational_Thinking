@@ -9,7 +9,7 @@ import { Button, Modal } from "./ui";
 
 function DataPolicy({ id }: { id: string }) {
   return <p id={id} className="muted text-sm mt-2">
-    Tài khoản đăng nhập nằm trên máy chủ của ứng dụng. Bài viết và bài luyện đang lưu trên trình duyệt này theo tài khoản; bạn có thể xóa bài trong lịch sử hoặc đặt lại dữ liệu cục bộ trong Cài đặt.
+    Tài khoản, hồ sơ và đề đã lưu nằm trên máy chủ của ứng dụng. Bài viết và bài luyện đang lưu trên trình duyệt này theo tài khoản; bạn có thể xóa bài trong lịch sử hoặc đặt lại dữ liệu cục bộ trong Cài đặt.
     Khi chấm, nội dung bài và đề được gửi tới máy chủ của ứng dụng, và tới mô hình AI thử nghiệm chạy trên cùng máy đó nếu được bật. Không gửi tới nhà cung cấp AI bên ngoài và không dùng để huấn luyện mô hình.
     Điểm và nhận xét AI có thể sai. Chức năng xóa tài khoản chưa khả dụng. Không nhập thông tin nhạy cảm vào bài viết.
   </p>;

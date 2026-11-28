@@ -1,0 +1,77 @@
+import { z } from "zod";
+import { stateSchema, type LearningState } from "../../domain/models";
+import type { Queryable } from "./queryable";
+
+export type Profile = LearningState["profile"];
+export interface AccountData { profile: Profile; bookmarks: string[] }
+
+const DEFAULT_TARGET_BAND = 7.5;
+export const profileInput = stateSchema.shape.profile.extend({
+  name: z.string().trim().min(1).max(60),
+  language: z.enum(["vi", "en"]),
+  privateProfile: z.boolean(),
+  // Chỉ nhận ngày có thật (ví dụ từ chối 2027-02-30).
+  examDate: z.union([z.literal(""), z.iso.date()]),
+});
+
+/** Mọi truy vấn lọc theo userId lấy từ phiên đăng nhập, không lấy từ dữ liệu gửi lên. */
+export async function loadAccount(db: Queryable, userId: string): Promise<AccountData | null> {
+  const [user, saved] = await Promise.all([
+    db.query(
+      `SELECT display_name, target_band, to_char(exam_date, 'YYYY-MM-DD') AS exam_date, ui_language, private_profile
+         FROM users WHERE id = $1 AND status = 'active'`,
+      [userId],
+    ),
+    db.query(
+      `SELECT p.code FROM prompt_bookmarks b JOIN prompts p ON p.id = b.prompt_id
+        WHERE b.user_id = $1 GROUP BY p.code ORDER BY min(b.created_at), p.code`,
+      [userId],
+    ),
+  ]);
+  const row = user.rows[0];
+  if (!row) return null;
+  return {
+    profile: {
+      // Tên từ Google có thể dài hơn giới hạn của biểu mẫu.
+      name: String(row.display_name).slice(0, 60) || "Bạn",
+      targetBand: row.target_band === null ? DEFAULT_TARGET_BAND : Number(row.target_band),
+      examDate: row.exam_date ?? "",
+      language: row.ui_language,
+      privateProfile: row.private_profile,
+    },
+    bookmarks: saved.rows.map((item) => item.code),
+  };
+}
+
+export async function saveProfile(db: Queryable, userId: string, profile: Profile): Promise<boolean> {
+  const result = await db.query(
+    `UPDATE users SET display_name = $2, target_band = $3, exam_date = NULLIF($4, '')::date,
+            ui_language = $5, private_profile = $6, updated_at = now()
+      WHERE id = $1 AND status = 'active'`,
+    [userId, profile.name, profile.targetBand, profile.examDate, profile.language, profile.privateProfile],
+  );
+  return result.rowCount === 1;
+}
+
+/** Trả về false nếu mã đề không có hoặc không còn mở để lưu. */
+export async function addBookmark(db: Queryable, userId: string, code: string): Promise<boolean> {
+  const prompt = await db.query(
+    `SELECT id, is_hidden FROM prompts WHERE code = $1 AND review_status = 'approved'
+      ORDER BY version DESC LIMIT 1`,
+    [code],
+  );
+  if (!prompt.rows[0] || prompt.rows[0].is_hidden) return false;
+  await db.query(
+    `INSERT INTO prompt_bookmarks (user_id, prompt_id) VALUES ($1, $2)
+     ON CONFLICT (user_id, prompt_id) DO NOTHING`,
+    [userId, prompt.rows[0].id],
+  );
+  return true;
+}
+
+export async function removeBookmark(db: Queryable, userId: string, code: string): Promise<void> {
+  await db.query(
+    `DELETE FROM prompt_bookmarks WHERE user_id = $1 AND prompt_id IN (SELECT id FROM prompts WHERE code = $2)`,
+    [userId, code],
+  );
+}

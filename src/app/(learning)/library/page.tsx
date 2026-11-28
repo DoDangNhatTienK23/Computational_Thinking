@@ -11,31 +11,35 @@ import {
   FilterX,
   ArrowRight,
 } from "lucide-react";
-import { prompts } from "@/data/prompts";
+import { useCatalog } from "@/components/catalog-provider";
 import { criteria, questionTypes } from "@/domain/models";
 import { useLearning } from "@/components/learning-provider";
 import { useLocale } from "@/components/locale";
 import { Badge, Button, EmptyState, PageIntro } from "@/components/ui";
 
 export default function Library() {
-  const { state, dispatch } = useLearning();
+  const { state, toggleBookmark, syncError } = useLearning();
+  const { prompts } = useCatalog();
   const { t } = useLocale();
   const [search, setSearch] = useState("");
   const [topic, setTopic] = useState("all");
   const [type, setType] = useState("all");
+  const [difficulty, setDifficulty] = useState("all");
   const [savedOnly, setSavedOnly] = useState(false);
+  const difficultyNames: Record<number, string> = { 1: t("Dễ", "Easy"), 2: t("Trung bình", "Medium"), 3: t("Khó", "Hard") };
   const filtered = useMemo(
     () =>
       prompts.filter(
         (p) =>
           (topic === "all" || p.topic === topic) &&
           (type === "all" || p.type === type) &&
+          (difficulty === "all" || String(p.difficulty) === difficulty) &&
           (!savedOnly || state.bookmarks.includes(p.id)) &&
           `${p.title} ${p.text} ${p.topic}`
             .toLocaleLowerCase("vi")
             .includes(search.toLocaleLowerCase("vi")),
       ),
-    [search, topic, type, savedOnly, state.bookmarks],
+    [prompts, search, topic, type, difficulty, savedOnly, state.bookmarks],
   );
   return (
     <div className="container page-body">
@@ -52,44 +56,46 @@ export default function Library() {
           </span>
         </div>
       </PageIntro>
-      <div className="library-feature">
-        <div>
-          <Badge tone="green">{t("ĐỀ GỢI Ý · TASK RESPONSE", "FEATURED PROMPT · TASK RESPONSE")}</Badge>
-          <h2>
-            {t("AI có thể dạy học.", "AI can teach.")}
-            <br />
-            <span>{t("Nhưng có thể thay thế giáo viên?", "But can it replace teachers?")}</span>
-          </h2>
-          <p>
-            {t("Thử nhìn một vấn đề từ hai phía, rồi xây dựng lập trường của riêng bạn.", "Explore both sides of an issue, then build your own position.")}
-          </p>
-          <Link
-            href="/workspace?prompt=education-ai"
-            className="btn btn-primary"
-          >
-            {t("Viết về chủ đề này", "Write about this topic")} <ArrowRight size={16} />
-          </Link>
-        </div>
-        <div className="feature-illustration" aria-hidden="true">
-          <div className="illus-sheet sheet-back" />
-          <div className="illus-sheet sheet-front">
-            <span className="illus-label">THE ART OF AN ARGUMENT</span>
-            <span className="illus-title">
-              A point.
-              <br />A reason.
+      {prompts.some((p) => p.id === "education-ai") && (
+        <div className="library-feature">
+          <div>
+            <Badge tone="green">{t("ĐỀ GỢI Ý · TASK RESPONSE", "FEATURED PROMPT · TASK RESPONSE")}</Badge>
+            <h2>
+              {t("AI có thể dạy học.", "AI can teach.")}
               <br />
-              <em>A perspective.</em>
-            </span>
-            <div className="illus-lines">
-              <i />
-              <i />
-              <i />
-            </div>
-            <span className="illus-seal">B.</span>
+              <span>{t("Nhưng có thể thay thế giáo viên?", "But can it replace teachers?")}</span>
+            </h2>
+            <p>
+              {t("Thử nhìn một vấn đề từ hai phía, rồi xây dựng lập trường của riêng bạn.", "Explore both sides of an issue, then build your own position.")}
+            </p>
+            <Link
+              href="/workspace?prompt=education-ai"
+              className="btn btn-primary"
+            >
+              {t("Viết về chủ đề này", "Write about this topic")} <ArrowRight size={16} />
+            </Link>
           </div>
-          <span className="illus-spark">✦</span>
+          <div className="feature-illustration" aria-hidden="true">
+            <div className="illus-sheet sheet-back" />
+            <div className="illus-sheet sheet-front">
+              <span className="illus-label">THE ART OF AN ARGUMENT</span>
+              <span className="illus-title">
+                A point.
+                <br />A reason.
+                <br />
+                <em>A perspective.</em>
+              </span>
+              <div className="illus-lines">
+                <i />
+                <i />
+                <i />
+              </div>
+              <span className="illus-seal">B.</span>
+            </div>
+            <span className="illus-spark">✦</span>
+          </div>
         </div>
-      </div>
+      )}
       <div className="filter-bar">
         <div className="search-field">
           <Search size={18} />
@@ -122,14 +128,26 @@ export default function Library() {
             <option key={t}>{t}</option>
           ))}
         </select>
+        <select
+          aria-label={t("Lọc độ khó", "Filter by difficulty")}
+          className="input filter-select"
+          value={difficulty}
+          onChange={(e) => setDifficulty(e.target.value)}
+        >
+          <option value="all">{t("Tất cả độ khó", "All difficulty levels")}</option>
+          {[1, 2, 3].map((level) => (
+            <option key={level} value={level}>{difficultyNames[level]}</option>
+          ))}
+        </select>
         <button
           className={`filter-bookmark ${savedOnly ? "is-active" : ""}`}
           onClick={() => setSavedOnly((v) => !v)}
           aria-pressed={savedOnly}
         >
-          <Bookmark size={16} fill={savedOnly ? "currentColor" : "none"} /> {t("Đã lưu", "Saved")} ({state.bookmarks.length})
+          <Bookmark size={16} fill={savedOnly ? "currentColor" : "none"} /> {t("Đã lưu", "Saved")} ({prompts.filter((p) => state.bookmarks.includes(p.id)).length})
         </button>
       </div>
+      {syncError && <p className="inline-warning mb-5" role="alert">{syncError}</p>}
       <div className="flex items-center justify-between gap-3 mb-5">
         <p className="muted text-sm">{filtered.length} {t("đề phù hợp", "matching prompts")}</p>
         <Button
@@ -165,9 +183,7 @@ export default function Library() {
                   }
                   aria-pressed={state.bookmarks.includes(p.id)}
                   className={`icon-button ${state.bookmarks.includes(p.id) ? "green-text" : "muted"}`}
-                  onClick={() =>
-                    dispatch({ type: "bookmark/toggle", promptId: p.id })
-                  }
+                  onClick={() => void toggleBookmark(p.id)}
                 >
                   <Bookmark
                     size={18}
@@ -188,6 +204,7 @@ export default function Library() {
               <div className="prompt-card-footer">
                 <span>
                   <Clock3 size={13} /> {p.minutes} {t("phút", "minutes")}
+                  {p.difficulty ? ` · ${difficultyNames[p.difficulty]}` : ""}
                 </span>
                 <Link href={`/workspace?prompt=${p.id}`} className="text-link">
                   {t("Bắt đầu viết", "Start writing")} <ArrowUpRight size={16} />
@@ -212,6 +229,7 @@ export default function Library() {
                 setSearch("");
                 setTopic("all");
                 setType("all");
+                setDifficulty("all");
                 setSavedOnly(false);
               }}
             >

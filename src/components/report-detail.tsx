@@ -32,7 +32,7 @@ import {
   type CriterionId,
   type Finding,
 } from "@/domain/models";
-import { getPrompt } from "@/data/prompts";
+import { useCatalog } from "./catalog-provider";
 import { weekStart } from "@/domain/roadmap";
 
 function HighlightedText({
@@ -54,6 +54,7 @@ function HighlightedText({
 }
 export function ReportDetail({ id }: { id: string }) {
   const { state, dispatch, storageError } = useLearning();
+  const { getPrompt } = useCatalog();
   const { language, t } = useLocale();
   const router = useRouter();
   const params = useSearchParams();

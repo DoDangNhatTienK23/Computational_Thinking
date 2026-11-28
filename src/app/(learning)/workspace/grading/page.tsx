@@ -6,12 +6,13 @@ import { Clock3, FileText } from "lucide-react";
 import { useLearning } from "@/components/learning-provider";
 import { useLocale } from "@/components/locale";
 import { Button, EmptyState } from "@/components/ui";
-import { getPrompt } from "@/data/prompts";
+import { useCatalog } from "@/components/catalog-provider";
 import { countWords, elapsedTime, formatTime, type Submission } from "@/domain/models";
 import { httpEvaluator } from "@/services/http-evaluator";
 
 export default function GradingPage() {
   const { state, ready, dispatch } = useLearning();
+  const { getPrompt } = useCatalog();
   const { t } = useLocale();
   const router = useRouter();
   const draft = state.draft;
