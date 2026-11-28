@@ -1,7 +1,8 @@
 const messages: Record<string, [string, string]> = {
   account_not_linked: ["Email này đã có tài khoản. Hãy đăng nhập bằng mật khẩu hoặc phương thức cũ, rồi liên kết Google trong Cài đặt.", "This email already has an account. Sign in with your password or existing method, then link Google in Settings."],
   access_denied: ["Bạn đã hủy hoặc chưa cấp quyền đăng nhập Google. Bạn có thể thử lại.", "Google sign-in was cancelled or permission was declined. You can try again."],
-  signup_disabled: ["Tài khoản Google này chưa được đăng ký. Bấm Tiếp tục với Google và đồng ý chính sách để tạo tài khoản.", "This Google account is not registered. Choose Continue with Google and accept the data policy to create an account."],
+  account_unavailable: ["Tài khoản không thể đăng nhập. Hãy liên hệ nhóm hỗ trợ.", "This account cannot sign in. Contact the support team."],
+  signup_disabled: ["Tài khoản Google này chưa được đăng ký. Đồng ý chính sách dữ liệu rồi bấm Đăng ký bằng Google để tạo tài khoản.", "This Google account is not registered. Accept the data policy and choose Sign up with Google to create an account."],
   email_does_not_match: ["Email Google không khớp tài khoản đang đăng nhập. Hãy chọn Google có cùng email.", "The Google email does not match your signed-in account. Choose Google with the same email."],
   account_already_linked_to_different_user: ["Google này đã liên kết với tài khoản khác. Hãy dùng phương thức đăng nhập của tài khoản đó.", "Google is already linked to another account. Use that account's sign-in method."],
   state_mismatch: ["Phiên đăng nhập Google đã hết hạn hoặc không khớp. Hãy mở lại trang đăng nhập và thử lại.", "The Google sign-in session expired or did not match. Reopen sign-in and try again."],

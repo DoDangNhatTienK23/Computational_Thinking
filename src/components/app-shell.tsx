@@ -167,25 +167,14 @@ export function AppShell({ children, account, googleEnabled, onSignOut, signingO
         <div className="container flex items-center justify-between gap-3">
           <span className="flex items-center gap-2">
             <span className="status-dot" />{" "}
-            {pathname === "/classroom"
-              ? t("Không gian giáo viên · Xem trước", "Teacher space · Preview")
-              : pathname.startsWith("/prototype/admin")
-                ? t("Quản trị · Nguyên mẫu", "Administration · Prototype")
-                : t("Không gian tự học", "Independent learning")}{" "}
+            {pathname.startsWith("/prototype/admin")
+              ? t("Quản trị · Nguyên mẫu", "Administration · Prototype")
+              : t("Không gian tự học", "Independent learning")}{" "}
             <span className="context-slash">/</span>
             <span className="context-detail">
               IELTS Academic · Writing Task 2
             </span>
           </span>
-          <Link
-            href={pathname === "/classroom" ? "/" : "/classroom"}
-            className="flex items-center gap-1.5"
-          >
-            {pathname === "/classroom"
-              ? t("Về không gian tự học", "Back to learning")
-              : t("Không gian giáo viên", "Teacher space")}{" "}
-            <ArrowUpRight size={12} />
-          </Link>
         </div>
       </div>
       {googleResult && !settingsOpen && <div className="storage-alert" role="status">
@@ -227,7 +216,7 @@ export function AppShell({ children, account, googleEnabled, onSignOut, signingO
             <button onClick={() => setSettingsOpen(true)}>
               <Settings2 size={14} /> {t("Cài đặt & dữ liệu", "Settings & data")}
             </button>
-            <Link href="/prototype/admin">{t("Quản trị · Nguyên mẫu", "Administration · Prototype")}</Link>
+            {account.isAdmin && <Link href="/prototype/admin">{t("Quản trị · Nguyên mẫu", "Administration · Prototype")}</Link>}
             <span>
               <ShieldCheck size={14} /> {t("POC · Không phải điểm thi chính thức", "POC · Not an official exam score")}
             </span>

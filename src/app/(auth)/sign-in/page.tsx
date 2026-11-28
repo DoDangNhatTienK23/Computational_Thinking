@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { ensureAuthOrigin, getSession, googleEnabled } from "@/auth/server";
+import { ensureAuthOrigin, getSession, googleEnabled, passwordResetEnabled } from "@/auth/server";
 import { safeReturnTo } from "@/auth/redirect";
 import { AuthForm } from "@/components/auth-form";
 
@@ -19,5 +19,8 @@ export default async function SignInPage({ searchParams }: {
     }
     redirect(returnTo);
   }
-  return <AuthForm mode="sign-in" googleEnabled={googleEnabled()} returnTo={returnTo} oauthError={params.error} />;
+  // Google chưa có tài khoản: chuyển sang đăng ký, không tạo ngầm.
+  if ([params.error].flat().includes("signup_disabled"))
+    redirect(`/sign-up?${new URLSearchParams({ next: returnTo, error: "signup_disabled" })}`);
+  return <AuthForm mode="sign-in" resetEnabled={passwordResetEnabled()} googleEnabled={googleEnabled()} returnTo={returnTo} oauthError={params.error} />;
 }

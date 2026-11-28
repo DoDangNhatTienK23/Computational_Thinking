@@ -5,7 +5,7 @@ import { authClient } from "@/auth/client";
 import { LearningProvider } from "./learning-provider";
 import { AppShell } from "./app-shell";
 
-export interface AccountUser { id: string; name: string; email: string }
+export interface AccountUser { id: string; name: string; email: string; isAdmin: boolean }
 
 export function AccountSession({ user, googleEnabled, children }: {
   user: AccountUser;

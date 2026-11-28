@@ -47,7 +47,7 @@ async function setupGoogle() {
     return url.searchParams.get("state")!;
   }
   const callback = (state: string) => request(`/callback/google?code=synthetic-code&state=${encodeURIComponent(state)}`);
-  return { request, start, callback, identity, cookies, exchanges: () => exchanges };
+  return { request, start, callback, identity, cookies, context, exchanges: () => exchanges };
 }
 
 test("Google callback creates a consented account, then returns the same user on later login", async () => {
@@ -124,5 +124,25 @@ test("callbacks without a valid saved state return to sign-in with an actionable
     assert.equal(destination.searchParams.get("error"), code);
   }
   assert.equal(app.exchanges(), 0);
+  assert.equal(await (await app.request("/get-session")).json(), null);
+});
+
+test("Google sign-in without an account creates nothing and reports that sign-up is needed", async () => {
+  const app = await setupGoogle();
+  const response = await app.callback(await app.start("/sign-in/social", { requestSignUp: false, additionalData: undefined }));
+  assert.equal(new URL(response.headers.get("location")!, base).searchParams.get("error"), "signup_disabled");
+  assert.equal(await (await app.request("/get-session")).json(), null);
+  assert.equal(await app.context.internalAdapter.findUserByEmail(app.identity.email), null);
+});
+
+test("a disabled account cannot sign in with Google", async () => {
+  const app = await setupGoogle();
+  await app.callback(await app.start());
+  const user = (await (await app.request("/get-session")).json()).user;
+  await app.request("/sign-out", {});
+  await app.context.internalAdapter.updateUser(user.id, { status: "disabled" });
+  const response = await app.callback(await app.start());
+  assert.equal(response.status, 302);
+  assert.equal(new URL(response.headers.get("location")!, base).searchParams.get("error"), "account_unavailable");
   assert.equal(await (await app.request("/get-session")).json(), null);
 });

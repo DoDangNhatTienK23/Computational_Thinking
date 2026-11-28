@@ -13,7 +13,10 @@ export function createAuth(options: {
   secret: string;
   baseURL: string;
   google?: { clientId: string; clientSecret: string };
+  /** Bỏ trống thì chức năng quên mật khẩu bị tắt. */
+  sendResetLink?: (to: string, url: string) => Promise<void>;
 }) {
+  const { sendResetLink } = options;
   return betterAuth({
     appName: "BandCraft",
     database: options.database,
@@ -25,6 +28,16 @@ export function createAuth(options: {
       enabled: true,
       minPasswordLength: 8,
       maxPasswordLength: 128,
+      resetPasswordTokenExpiresIn: 60 * 60,
+      // Đổi mật khẩu xong thì đăng xuất mọi thiết bị.
+      revokeSessionsOnPasswordReset: true,
+      sendResetPassword: sendResetLink
+        ? async ({ user, url }) => {
+            if ((user as { status?: string }).status !== "active") return;
+            // Không chờ gửi xong, để thời gian phản hồi không cho biết email có tài khoản hay không.
+            void sendResetLink(user.email, url).catch((error) => console.error("Reset email failed", error));
+          }
+        : undefined,
     },
     socialProviders: options.google ? { google: { ...options.google, disableImplicitSignUp: true } } : {},
     user: {
@@ -61,8 +74,11 @@ export function createAuth(options: {
           before: async (session, context) => {
             const user = await context?.context.internalAdapter.findUserById(session.userId);
             const status = (user as { status?: string } | null | undefined)?.status;
-            if (status && status !== "active")
-              throw new APIError("FORBIDDEN", { message: "Account is not available" });
+            if (!status || status === "active") return;
+            // Quay về từ Google là một lần chuyển trang: đưa về trang đăng nhập thay vì trả JSON.
+            if (context?.path.startsWith("/callback/"))
+              throw context.redirect(new URL("/sign-in?error=account_unavailable", options.baseURL).href);
+            throw new APIError("FORBIDDEN", { message: "Account is not available" });
           },
         },
       },
@@ -72,7 +88,7 @@ export function createAuth(options: {
         const origin = context.headers?.get("origin");
         // Check explicit origins even before a session cookie exists.
         if (
-          ["/sign-in/email", "/sign-up/email", "/sign-in/social"].includes(context.path) &&
+          ["/sign-in/email", "/sign-up/email", "/sign-in/social", "/request-password-reset", "/reset-password"].includes(context.path) &&
           origin && origin !== new URL(options.baseURL).origin
         )
           throw new APIError("FORBIDDEN", { message: "Invalid origin" });
@@ -95,9 +111,10 @@ export function createAuth(options: {
       modelName: "rate_limits",
       fields: { lastRequest: "last_request" },
       customRules: {
-        // Đăng nhập không giới hạn (quyết định của nhóm); chỉ giới hạn đăng ký.
+        // Đăng nhập không giới hạn (quyết định của nhóm); giới hạn đăng ký và gửi email đặt lại mật khẩu.
         "/sign-in/email": false,
         "/sign-up/email": { window: 60, max: 5 },
+        "/request-password-reset": { window: 60, max: 3 },
       },
     },
   });

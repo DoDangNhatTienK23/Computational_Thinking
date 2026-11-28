@@ -150,11 +150,15 @@ Kiểm tra adapter website bằng `npm.cmd test`, parser và ranh giới API Pyt
 
 Điền cả `GOOGLE_CLIENT_ID` và `GOOGLE_CLIENT_SECRET` trong `.env.local`, dùng OAuth client loại Web application. Trong Google Cloud, Authorized redirect URI phải khớp chính xác với `BETTER_AUTH_URL` cộng `/api/auth/callback/google`. Ví dụ với `BETTER_AUTH_URL=http://localhost:3000`, nhập `http://localhost:3000/api/auth/callback/google`. Google yêu cầu khớp cả giao thức, host, cổng và đường dẫn ([hướng dẫn Google](https://developers.google.com/identity/protocols/oauth2/web-server)). Khởi động lại `npm run dev` sau khi đổi biến môi trường.
 
-Nút **Tiếp tục với Google** ở cả hai trang đăng nhập/đăng ký dùng chung một luồng. Người dùng xác nhận chính sách trước khi cho phép tạo tài khoản mới. Tài khoản mới vào thiết lập hồ sơ; tài khoản đã đăng ký tiếp tục đến trang yêu cầu. Trang auth tự chuyển về origin trong `BETTER_AUTH_URL`, tránh trộn `localhost` và `127.0.0.1`.
+Nút **Đăng nhập bằng Google** chỉ vào tài khoản đã có; tài khoản Google chưa đăng ký được chuyển sang trang đăng ký. Nút **Đăng ký bằng Google** yêu cầu đồng ý chính sách trước khi tạo tài khoản. Tài khoản mới vào thiết lập hồ sơ; tài khoản đã đăng ký tiếp tục đến trang yêu cầu. Trang auth tự chuyển về origin trong `BETTER_AUTH_URL`, tránh trộn `localhost` và `127.0.0.1`.
 
 Email đã đăng ký mật khẩu cần đăng nhập bằng mật khẩu, mở Cài đặt rồi chọn **Liên kết tài khoản Google**. Chỉ Google có cùng email được liên kết; trạng thái **Google đã liên kết** được đọc từ API tài khoản. Ứng dụng không tự gộp tài khoản. Hủy cấp quyền, hết hạn phiên hoặc chưa liên kết có thông báo riêng; lỗi OAuth không hiển thị token hay secret.
 
 Các test callback dùng danh tính Google giả lập ở ranh giới nhà cung cấp, chạy thật state/cookie/session và logic Better Auth. Đăng nhập bằng tài khoản Google thật vẫn cần kiểm tra với cấu hình Google Cloud và xác nhận của người dùng.
+
+## Quên mật khẩu
+
+Trang đăng nhập có liên kết **Quên mật khẩu?**. Email chứa liên kết dùng một lần, hiệu lực 1 giờ; đổi mật khẩu xong thì mọi phiên đăng nhập bị đăng xuất. Cấu hình gửi thư bằng `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD` (xem `.env.example`). Chưa cấu hình: `npm run dev` in liên kết ra terminal, còn `npm start` ẩn chức năng này.
 
 ## Cấu trúc
 
