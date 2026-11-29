@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { Pool } from "pg";
 import { evaluationSchema, type Evaluation, type Finding } from "../src/domain/models";
-import { submissionRecordSchema } from "../src/domain/submissions";
+import { submissionRecordSchema, UNGRADABLE_INPUT } from "../src/domain/submissions";
 import { basicGrader, classifyFailure, createLocalGrader, processNext, type Grader } from "../src/server/grading/grader";
 import { NoEvidenceError, locateEvidence, toEvaluation, toRecords, type FeedbackRow } from "../src/server/grading/records";
 import { MAX_RETRIES, claimRun, completeRun, maintainQueue } from "../src/server/repositories/assessment-queue";
@@ -13,6 +13,8 @@ import { LocalEvaluationError } from "../src/services/local-evaluator";
 
 const essay = "Cities are crowded and people need better transport every day.\n\n"
   + "Governments should invest in buses because they carry many people at once.";
+const gibberish = "ad adad**1** ada**23** ad ad**4** adad**5** ada**67** ada**8910** "
+  + "ada**111213** ada**141516** adad**17** adad**1819** ad adad**20** adaa**21** da**2223** &#x20;";
 const finding = (extra: Partial<Finding> = {}): Finding => ({
   id: "f1", criterion: "TR", title: "Idea", evidence: "invest in buses", explanation: "Develop this idea.",
   action: "Add an example.", kind: "observation", skill: "argument", paragraph: 2, ...extra,
@@ -88,14 +90,45 @@ test("only temporary grading problems are retried", () => {
   assert.deepEqual(of(422), { code: "rejected", transient: false });
   assert.deepEqual(classifyFailure(new NoEvidenceError()), { code: "no_evidence", transient: false });
   assert.equal(classifyFailure(new LocalEvaluationError("x", 502, "no_evidence")).code, "no_evidence");
+  assert.deepEqual(classifyFailure(new LocalEvaluationError("x", 422, UNGRADABLE_INPUT)), { code: UNGRADABLE_INPUT, transient: false });
+});
+
+test("the worker refuses obvious placeholders before calling the model and accepts short meaningful writing", async (t) => {
+  const examples = [
+    { name: "reported input", content: gibberish, blocked: true },
+    { name: "reported input as plain text", content: gibberish.replace(/\*|&#x20;/g, ""), blocked: true },
+    { name: "repeated placeholder", content: "asdf ".repeat(12), blocked: true },
+    { name: "short English answer", content: essay, blocked: false },
+    { name: "English with numbers and acronyms", content: "In 2025, 5G and Wi-Fi 6 helped schools deliver lessons to 120 students in rural areas.", blocked: false },
+  ];
+  for (const { name, content, blocked } of examples) await t.test(name, async () => {
+    let finalized: unknown[] = [];
+    async function query(sql: string, params: unknown[] = []) {
+      if (sql.includes("FOR UPDATE OF a SKIP LOCKED")) return {
+        rows: [{ id: "run", retry_count: 0, content, code: "topic", prompt_text: "Discuss transport.", instruction: "Explain your view." }],
+      };
+      if (sql.includes("error_code = $4")) finalized = params;
+      return { rows: [] };
+    }
+    const pool = { query, connect: async () => ({ query, release() {} }) } as unknown as Parameters<typeof processNext>[0];
+    const assess = t.mock.fn(async () => { throw new LocalEvaluationError("test passed the gate", 503); });
+    const grader: Grader = { provider: "local-mistral", ready: basicGrader.ready, assess };
+    const result = await processNext(pool, grader, { model: null, translationModel: null, promptVersion: null });
+    assert.equal(result, blocked ? "failed" : "retry");
+    assert.equal(assess.mock.callCount(), blocked ? 0 : 1);
+    assert.deepEqual(finalized.slice(2, 5), blocked ? ["failed", UNGRADABLE_INPUT, 0] : ["queued", "unavailable", 1]);
+  });
 });
 
 test("the local grader waits until the AI service reports ready", async () => {
   const token = "local-test-token-0123456789abcdef0123456789";
   const down = createLocalGrader("http://127.0.0.1:8001", token, (async () => { throw new TypeError("offline"); }) as typeof fetch);
   assert.equal(await down.ready(), null);
+  const old = createLocalGrader("http://127.0.0.1:8001", token,
+    (async () => Response.json({ status: "ready", model: "m1" })) as typeof fetch);
+  assert.equal(await old.ready(), null);
   const up = createLocalGrader("http://127.0.0.1:8001", token,
-    (async () => Response.json({ status: "ready", model: "m1", translationModel: "m2" })) as typeof fetch);
+    (async () => Response.json({ status: "ready", model: "m1", translationModel: "m2", inputScreening: true })) as typeof fetch);
   const meta = await up.ready();
   assert.deepEqual([meta?.model, meta?.translationModel], ["m1", "m2"]);
   assert.match(meta?.promptVersion ?? "", /^local-[0-9a-f]{12}$/);
@@ -118,11 +151,11 @@ test("grading queue and reports on a real database", { skip: !url && "đặt TES
   const code: string = (await pool.query(
     "SELECT code FROM prompts WHERE review_status = 'approved' AND NOT is_hidden AND license_status <> 'unknown' ORDER BY code LIMIT 1",
   )).rows[0].code;
-  const submit = async (userId: string) => {
+  const submit = async (userId: string, content = essay) => {
     const started = await startSession(pool, userId, { promptCode: code, mode: "practice", minutes: 20 });
     assert.equal(started.type, "created");
     const session = (started as Extract<typeof started, { type: "created" }>).session;
-    const result = await submitSession(pool, userId, session.id, { content: essay, baseVersion: 0, idempotencyKey: `key-${randomUUID()}` });
+    const result = await submitSession(pool, userId, session.id, { content, baseVersion: 0, idempotencyKey: `key-${randomUUID()}` });
     assert.equal(result.type, "submitted");
     return { sessionId: session.id, id: (result as Extract<typeof result, { type: "submitted" }>).submission.id };
   };
@@ -205,6 +238,31 @@ test("grading queue and reports on a real database", { skip: !url && "đặt TES
       const report = (await only(user)).report!;
       assert.deepEqual([report.evaluation.provider, report.evaluation.overall], ["basic-checks", null]);
       assert.ok(report.evaluation.findings.length > 0 && report.limitations.includes("basic_checks"));
+    });
+
+    await t.test("an ungradable submission is preserved and cannot be retried unchanged", async () => {
+      const user = await newUser();
+      const { id } = await submit(user, gibberish);
+      const assess = t.mock.fn(async () => aiResult());
+      assert.equal(await grade(user, fake(assess)), "failed");
+      assert.equal(assess.mock.callCount(), 0);
+      const record = await only(user);
+      assert.deepEqual([record.status, record.errorCode, record.canRetry, record.report, record.content],
+        ["failed", UNGRADABLE_INPUT, false, null, gibberish]);
+      assert.equal(await reassess(pool, user, id), UNGRADABLE_INPUT);
+      assert.equal((await runs(id)).length, 1);
+    });
+
+    await t.test("a semantic rejection from the AI service also keeps the essay without a band", async () => {
+      const user = await newUser();
+      const content = "because clock umbrella Wednesday while keyboard chair her quickly before table river";
+      const { id } = await submit(user, content);
+      const assess = t.mock.fn(async () => { throw new LocalEvaluationError("not intelligible", 422, UNGRADABLE_INPUT); });
+      assert.equal(await grade(user, fake(assess)), "failed");
+      assert.equal(assess.mock.callCount(), 1);
+      const record = await only(user);
+      assert.deepEqual([record.errorCode, record.canRetry, record.report, record.content], [UNGRADABLE_INPUT, false, null, content]);
+      assert.equal(await reassess(pool, user, id), UNGRADABLE_INPUT);
     });
 
     await t.test("temporary errors are retried with a delay, then fail", async () => {
