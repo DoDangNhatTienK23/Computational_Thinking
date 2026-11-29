@@ -10,54 +10,14 @@ Mặc định, bộ kiểm tra cơ bản không chấm band. Khi bật Local AI,
 
 ## Chạy local
 
-Yêu cầu Node.js >= 20.19, npm và Docker Desktop đang chạy (hoặc PostgreSQL riêng).
+Yêu cầu Node.js >= 20.19, npm và một database PostgreSQL (Supabase, hoặc container Docker kèm theo).
 
 ```sh
 npm ci
 cp .env.example .env.local
-# Điền password database và secret trong .env.local trước khi chạy tiếp.
-npm run db:up
-npm run db:migrate
+# Điền DATABASE_URL, BETTER_AUTH_SECRET và BETTER_AUTH_URL trong .env.local.
 npm run dev
 ```
-
-`npm run dev` có thể chậm ở lần mở trang đầu vì phải biên dịch. Để thử bản production đã biên dịch với cấu hình `output: standalone`, dừng server dev bằng Ctrl+C rồi chạy trong PowerShell:
-
-```powershell
-npm run build
-New-Item -ItemType Directory -Path .next/standalone/.next/static -Force | Out-Null
-Copy-Item .next/static/* .next/standalone/.next/static -Recurse -Force
-$env:HOSTNAME = '127.0.0.1'
-node --env-file=.env.local .next/standalone/server.js
-```
-
-Luôn mở đúng URL trong `BETTER_AUTH_URL`. Khi sửa code, dùng lại `npm run dev`; bản production cần build lại để nhận thay đổi.
-
-## Setup Docker (PostgreSQL local)
-
-Project dùng `compose.yaml` để chạy PostgreSQL 17 trong container — **không cần cài PostgreSQL trực tiếp trên máy**.
-
-### Yêu cầu
-
-- [Docker Desktop](https://www.docker.com/products/docker-desktop/) (Windows/macOS) hoặc Docker Engine (Linux) đang chạy.
-
-### Cấu hình biến môi trường
-
-Sao chép file mẫu và điền các giá trị còn thiếu:
-
-```sh
-cp .env.example .env.local
-```
-
-Mở `.env.local` và chỉnh các dòng sau:
-
-| Biến | Mô tả |
-|------|--------|
-| `POSTGRES_PASSWORD` | Mật khẩu cho database — đặt chuỗi ngẫu nhiên dài |
-| `DATABASE_URL` | Phải chứa **cùng** password vừa đặt ở trên |
-| `BETTER_AUTH_SECRET` | Secret để ký session — tạo bằng lệnh dưới |
-| `BETTER_AUTH_URL` | Origin chạy ứng dụng, mặc định `http://127.0.0.1:3000` |
-| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | (Tuỳ chọn) Đăng nhập Google OAuth |
 
 Tạo `BETTER_AUTH_SECRET`:
 
@@ -65,41 +25,50 @@ Tạo `BETTER_AUTH_SECRET`:
 node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 ```
 
-### Khởi động container
+`npm run dev` có thể chậm ở lần mở trang đầu vì phải biên dịch. Để thử bản production đã biên dịch, dừng server dev bằng Ctrl+C rồi chạy `npm run build` và `npm start`. Luôn mở đúng URL trong `BETTER_AUTH_URL`.
 
-```sh
-# Khởi động PostgreSQL ở chế độ nền
-npm run db:up
+### Biến môi trường
 
-# Chạy migration (tạo bảng auth)
-npm run db:migrate
-```
+| Biến | Mô tả |
+|------|--------|
+| `DATABASE_URL` | Chuỗi kết nối PostgreSQL |
+| `BETTER_AUTH_SECRET` | Chuỗi ngẫu nhiên từ 32 ký tự, để ký phiên đăng nhập |
+| `BETTER_AUTH_URL` | Origin chạy ứng dụng, ở máy dev là `http://127.0.0.1:3000` |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Tùy chọn: đăng nhập Google |
+| `SMTP_*`, `MAIL_FROM` | Tùy chọn: email đặt lại mật khẩu |
+| `LLM_BASE_URL`, `LLM_API_TOKEN` | Chỉ ở máy chạy worker có AI |
+| `PROMPT_RECENT_COUNT` | Tùy chọn: số đề gần nhất bị loại khi chọn ngẫu nhiên |
 
-Lệnh `db:up` tương đương:
+Không commit `.env.local` và không gửi các giá trị này qua chat hay tài liệu.
 
-```sh
-docker compose --env-file .env.local up -d database
-```
+## Database
 
-Container expose PostgreSQL tại `127.0.0.1:15432` (cổng 5432 bên trong container).
+Cấu trúc ở `database/schema.sql`, dữ liệu ban đầu ở `database/seed.sql`. Với database mới, chạy lần lượt hai file đó (SQL Editor của Supabase, hoặc `psql -f`).
 
-### Kiểm tra trạng thái
+> `database/reset.sql` xóa toàn bộ bảng và dữ liệu. Không chạy trên database đang dùng.
 
-```sh
-docker compose ps
-docker compose logs database
-```
+Database trên máy (tùy chọn, cần Docker): đặt `POSTGRES_PASSWORD` trong `.env.local`, dùng cùng mật khẩu trong `DATABASE_URL` (`postgresql://bandcraft:<mật khẩu>@127.0.0.1:15432/bandcraft`), rồi chạy `npm run db:up`. Dừng bằng `docker compose down`; thêm `-v` sẽ xóa cả dữ liệu.
 
-### Dừng / xoá container
+## Triển khai
 
-```sh
-# Dừng container (giữ nguyên dữ liệu)
-docker compose down
+Web (giao diện và API) chạy trên Vercel, database ở Supabase, worker chấm bài chạy trên máy có AI.
 
-# Dừng và xoá cả volume (mất toàn bộ dữ liệu DB)
-docker compose down -v
-```
+1. Vercel: **Add New → Project**, chọn repo này, framework Next.js. Nhánh production là `main`. Khu vực chạy là Seoul (`vercel.json`), cùng khu vực với database.
+2. Đặt biến môi trường cho Production:
+   - `DATABASE_URL`: chuỗi **transaction pooler** (cổng 6543) kèm `?uselibpqcompat=true&sslmode=require`.
+   - `BETTER_AUTH_SECRET`: chuỗi mới, khác máy dev.
+   - `BETTER_AUTH_URL`: địa chỉ web thật, ví dụ `https://<dự-án>.vercel.app` (không có dấu `/` hay đường dẫn phía sau).
+   - `GOOGLE_*`, `SMTP_*`, `MAIL_FROM` như máy dev. Không đặt `LLM_*`.
+3. Deploy. Nếu địa chỉ được cấp khác `BETTER_AUTH_URL` thì sửa biến đó rồi deploy lại.
+4. Google Cloud, OAuth client: thêm Authorized JavaScript origin là địa chỉ web và redirect URI `https://<dự-án>.vercel.app/api/auth/callback/google`.
+5. Máy có AI: `.env.local` dùng cùng database (cổng 5432, kèm tham số SSL), chạy `npm run ai:serve` và `npm run worker`.
 
+Lưu ý:
+
+- Chỉ đăng nhập được ở đúng địa chỉ trong `BETTER_AUTH_URL`; link xem trước (preview) của Vercel sẽ chuyển về địa chỉ đó.
+- Worker tắt thì bài nộp nằm trong hàng chờ.
+- Web thật và máy dev dùng chung database nếu cùng `DATABASE_URL`: thao tác thử sẽ hiện trên web thật.
+- Kết nối SSL ở trên mã hóa đường truyền nhưng chưa xác minh chứng chỉ máy chủ. Muốn xác minh thì tải chứng chỉ CA của Supabase và dùng `sslmode=verify-full&sslrootcert=...`.
 
 ## Local AI
 
@@ -198,7 +167,7 @@ src/
 │   └── repositories/            # SQL
 └── data/                        # Đề, bài luyện và dữ liệu mẫu
 worker/index.ts                  # Vòng lặp chấm bài
-database/                        # schema.sql, seed.sql
+database/                        # schema.sql, seed.sql, reset.sql
 compose.yaml                     # PostgreSQL local
 ```
 
