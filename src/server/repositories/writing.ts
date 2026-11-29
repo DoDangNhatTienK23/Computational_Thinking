@@ -8,6 +8,7 @@ import {
   type StartInput,
   type SubmissionView,
 } from "../../domain/writing";
+import { queueRun } from "./assessment-queue";
 import { inTransaction, type Connectable, type Queryable } from "./queryable";
 
 /** Số bản nháp gần nhất giữ lại cho mỗi phiên. */
@@ -263,6 +264,8 @@ export async function submitSession(
       [row.id, userId, content, countWords(content), row.duration_sec - row.remaining, row.revision_of, input.idempotencyKey],
     );
     await db.query("UPDATE writing_sessions SET status = 'submitted', paused_at = NULL WHERE id = $1", [row.id]);
-    return { type: "submitted", submission: (await submissionView(db, row.id, input.idempotencyKey))! };
+    const submission = (await submissionView(db, row.id, input.idempotencyKey))!;
+    await queueRun(db, submission.id);
+    return { type: "submitted", submission };
   });
 }

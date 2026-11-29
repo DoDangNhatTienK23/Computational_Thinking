@@ -25,6 +25,15 @@ export class BrowserLearningRepository implements LearningRepository {
   }
 }
 
+/** Bài viết và báo cáo của tài khoản nằm trên máy chủ, không ghi xuống trình duyệt. */
+export function withoutServerEssays(repository: LearningRepository): LearningRepository {
+  return {
+    load: () => repository.load(),
+    save: (state) => repository.save({ ...state, submissions: state.submissions.filter((item) => item.isDemo) }),
+    clear: () => repository.clear(),
+  };
+}
+
 export function accountStorageKey(userId: string): string {
   if (!userId) throw new Error("A user id is required for account storage");
   return `${STORAGE_KEY}.user.${encodeURIComponent(userId)}`;

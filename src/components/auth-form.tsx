@@ -9,8 +9,8 @@ import { Button, Modal } from "./ui";
 
 function DataPolicy({ id }: { id: string }) {
   return <p id={id} className="muted text-sm mt-2">
-    Tài khoản, hồ sơ, đề đã lưu, bản nháp và bài đã nộp nằm trên máy chủ của ứng dụng. Báo cáo và bài luyện lưu trên trình duyệt này theo tài khoản; bạn có thể xóa chúng trong lịch sử hoặc đặt lại dữ liệu cục bộ trong Cài đặt. Chưa xóa được bản trên máy chủ.
-    Khi chấm, nội dung bài và đề được gửi tới máy chủ của ứng dụng, và tới mô hình AI thử nghiệm chạy trên cùng máy đó nếu được bật. Không gửi tới nhà cung cấp AI bên ngoài và không dùng để huấn luyện mô hình.
+    Tài khoản, hồ sơ, đề đã lưu, bản nháp, bài đã nộp và báo cáo chấm nằm trên máy chủ của ứng dụng; bạn có thể xóa từng bài trong lịch sử. Bài luyện và lộ trình lưu trên trình duyệt này theo tài khoản; bạn có thể đặt lại trong Cài đặt.
+    Khi chấm, máy chấm của ứng dụng đọc bài và đề, rồi chấm bằng mô hình AI thử nghiệm chạy trên chính máy đó nếu được bật. Không gửi tới nhà cung cấp AI bên ngoài và không dùng để huấn luyện mô hình. Báo lỗi chấm bạn gửi có thể được quản trị viên xem.
     Điểm và nhận xét AI có thể sai. Chức năng xóa tài khoản chưa khả dụng. Không nhập thông tin nhạy cảm vào bài viết.
   </p>;
 }

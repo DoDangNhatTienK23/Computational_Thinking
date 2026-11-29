@@ -9,15 +9,18 @@ import { Badge, Button, Modal, EmptyState } from "./ui";
 import { useCatalog } from "./catalog-provider";
 import { useWritingSession } from "./writing-session";
 import { WritingRoom } from "./writing-room";
-import { countWords, formatTime, submittedDraft } from "@/domain/models";
+import { countWords, formatTime } from "@/domain/models";
+import { useSubmissions } from "./submissions-provider";
+import { AwaitingEssays } from "./grading-status";
 import { EXAM_MINUTES, PRACTICE_MINUTES, type SessionView, type StartInput, type SubmissionView } from "@/domain/writing";
-import { draftBackup, localRevision, pendingSubmit } from "@/services/writing-storage";
+import { draftBackup, pendingSubmit } from "@/services/writing-storage";
 import { WritingApiError, createSession, fetchOpenSession, requestRandomPrompt, sendSubmission, updateSession } from "@/services/writing-api";
 
 interface Pending { promptId: string; essay?: string; revisionOf?: string }
 
 export function Workspace() {
-  const { state, dispatch, ready } = useLearning();
+  const { state, ready } = useLearning();
+  const { open: loadRecord } = useSubmissions();
   const { userId, session, setSession } = useWritingSession();
   const { t } = useLocale();
   const { getPrompt, prompts } = useCatalog();
@@ -36,27 +39,17 @@ export function Workspace() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [restoreOpen, setRestoreOpen] = useState(false);
-  const draft = state.draft;
-  const grading = !!draft?.submittedAt;
-  const waiting = state.archivedDrafts.filter((item) => item.submittedAt);
+  const [submitted, setSubmitted] = useState(false);
   const offlineMessage = t("Không kết nối được máy chủ. Hãy thử lại.", "Could not reach the server. Please try again.");
 
-  /** Chuyển bài đã nộp sang bước chấm. */
-  const accept = useCallback((submission: SubmissionView, sessionId: string) => {
-    const original = submission.revisionOf ?? localRevision.read(userId, sessionId) ?? undefined;
-    if (!dispatch({ type: "draft/start", draft: submittedDraft(submission, original) })) {
-      setError("Bài đã nộp vào tài khoản nhưng trình duyệt chưa lưu được để chấm. Hãy giải phóng bộ nhớ trình duyệt rồi tải lại trang.");
-      return false;
-    }
+  /** Chuyển bài đã nộp sang trang theo dõi chấm. */
+  const accept = useCallback((submission: SubmissionView) => {
     pendingSubmit.write(userId, null);
-    localRevision.write(userId, sessionId, null);
+    setSubmitted(true);
     setSession(null);
-    return true;
-  }, [userId, dispatch, setSession]);
-
-  useEffect(() => {
-    if (grading) router.replace("/workspace/grading");
-  }, [grading, router]);
+    void loadRecord(submission.id).catch(() => { /* Trang chờ chấm sẽ tải lại. */ });
+    router.replace(`/workspace/grading?id=${submission.id}`);
+  }, [userId, setSession, loadRecord, router]);
 
   // Đọc phiên từ máy chủ mỗi lần mở phòng viết; gửi lại bài đang nộp dở nếu có.
   const loading = useRef(false);
@@ -72,7 +65,7 @@ export function Workspace() {
               content: unsent.content, baseVersion: unsent.baseVersion, idempotencyKey: `submit-${unsent.sessionId}`,
             });
             draftBackup(userId, unsent.sessionId).clear();
-            if (accept(submission, unsent.sessionId)) return setLoad("ready");
+            return accept(submission);
           } catch (problem) {
             if (!(problem instanceof WritingApiError) || problem.status >= 500) throw problem;
             pendingSubmit.write(userId, null);
@@ -116,7 +109,6 @@ export function Workspace() {
         replaceSessionId: session?.id,
       });
       if (session) draftBackup(userId, session.id).clear();
-      if (pending.revisionOf) localRevision.write(userId, created.id, pending.revisionOf);
       setSession(created);
       setPending(null);
       setRestoreOpen(false);
@@ -176,7 +168,7 @@ export function Workspace() {
         </div>
       </div>
     );
-  if (!ready || load === "loading" || grading)
+  if (!ready || load === "loading" || submitted)
     return <div className="container loading-screen" role="status">{t("Đang mở phiên viết…", "Opening your writing session…")}</div>;
 
   const prompt = session ? getPrompt(session.promptCode) : undefined;
@@ -189,7 +181,7 @@ export function Workspace() {
           key={session.id}
           session={session}
           prompt={prompt}
-          onSubmitted={(submission) => accept(submission, session.id)}
+          onSubmitted={accept}
           onLeft={left}
           onReplaced={replaced}
         />
@@ -205,7 +197,7 @@ export function Workspace() {
               label={t("Khám phá thư viện đề", "Browse the prompt library")}
             />
           </div>
-          {waiting.length > 0 && <section className="panel p-6 mt-5"><h2>{t("Bài đã nộp chờ chấm", "Submitted essays awaiting grading")}</h2>{waiting.map((saved) => <div key={saved.id} className="flex items-center justify-between flex-wrap gap-3 mt-4"><span>{getPrompt(saved.promptId)?.title ?? saved.promptId} · {countWords(saved.essay)} {t("từ", "words")}</span><Button variant="secondary" onClick={() => dispatch({ type: "draft/restore", id: saved.id })}>{t("Chấm bài", "Grade essay")}</Button></div>)}</section>}
+          <AwaitingEssays />
         </div>
       )}
       {error && !pending && !restoreOpen && <p className="container inline-warning" role="alert">{error}</p>}

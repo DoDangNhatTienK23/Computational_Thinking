@@ -37,7 +37,7 @@ export function SubmissionCard({ submission }: { submission: Submission }) {
           </span>
           <span className="green-text">
             <CheckCheck size={14} />
-            {submission.isDemo ? "Phản hồi minh họa" : "Kiểm tra cơ bản"}
+            {submission.evaluation.provider === "curated-demo" ? "Phản hồi minh họa" : submission.evaluation.provider === "local-mistral" ? "AI chấm thử nghiệm" : "Kiểm tra cơ bản"}
           </span>
         </div>
       </div>
@@ -49,7 +49,7 @@ export function SubmissionCard({ submission }: { submission: Submission }) {
           <span>
             {submission.evaluation.overall === null
               ? "Chưa chấm band"
-              : "Band mẫu"}
+              : submission.evaluation.provider === "curated-demo" ? "Band mẫu" : "Band ước lượng"}
           </span>
         </div>
         <Link className="text-link text-xs" href={`/reports/${submission.id}`}>

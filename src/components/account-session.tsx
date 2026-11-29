@@ -3,6 +3,8 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { authClient } from "@/auth/client";
 import { LearningProvider } from "./learning-provider";
+import { SubmissionsProvider } from "./submissions-provider";
+import type { SubmissionRecord } from "@/domain/submissions";
 import { AppShell } from "./app-shell";
 import { CatalogProvider } from "./catalog-provider";
 import type { Catalog } from "@/domain/content";
@@ -12,11 +14,12 @@ import type { AccountData } from "@/server/repositories/account";
 
 export interface AccountUser { id: string; name: string; email: string; isAdmin: boolean }
 
-export function AccountSession({ user, account, catalog, openSession, googleEnabled, children }: {
+export function AccountSession({ user, account, catalog, openSession, submissions, googleEnabled, children }: {
   user: AccountUser;
   account: AccountData;
   catalog: Catalog;
   openSession: SessionView | null;
+  submissions: SubmissionRecord[];
   googleEnabled: boolean;
   children: ReactNode;
 }) {
@@ -50,6 +53,7 @@ export function AccountSession({ user, account, catalog, openSession, googleEnab
       {/* Keep unsaved edits mounted while a temporary session check fails. */}
       <div hidden={!sessionReady} inert={!sessionReady}>
         <CatalogProvider catalog={catalog}>
+          <SubmissionsProvider key={user.id} initial={submissions}>
           <LearningProvider key={user.id} userId={user.id} account={account}>
             <WritingSessionProvider key={user.id} userId={user.id} initial={openSession}>
             {signOutError && <p className="storage-alert" role="alert">{signOutError}</p>}
@@ -58,6 +62,7 @@ export function AccountSession({ user, account, catalog, openSession, googleEnab
             </AppShell>
             </WritingSessionProvider>
           </LearningProvider>
+          </SubmissionsProvider>
         </CatalogProvider>
       </div>
     </>

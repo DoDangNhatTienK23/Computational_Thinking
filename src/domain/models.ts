@@ -208,22 +208,3 @@ export function formatDate(date: string): string {
     month: "short",
   }).format(new Date(date));
 }
-/** Bài đã nộp lên máy chủ, giữ trong trình duyệt cho đến khi chấm xong. */
-export function submittedDraft(
-  submission: { id: string; promptCode: string; mode: Draft["mode"]; content: string; durationSeconds: number; elapsedSeconds: number; submittedAt: string },
-  revisionOf?: string,
-): Draft {
-  return draftSchema.parse({
-    id: submission.id,
-    promptId: submission.promptCode,
-    essay: submission.content,
-    mode: submission.mode,
-    durationMinutes: submission.durationSeconds / 60,
-    remainingSeconds: submission.durationSeconds - submission.elapsedSeconds,
-    deadlineAt: null,
-    createdAt: submission.submittedAt,
-    updatedAt: submission.submittedAt,
-    submittedAt: submission.submittedAt,
-    revisionOf,
-  });
-}

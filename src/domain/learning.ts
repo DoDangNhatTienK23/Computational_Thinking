@@ -1,6 +1,5 @@
 import {
   countWords,
-  type Draft,
   type LearningState,
   type PracticeAttempt,
   type Submission,
@@ -8,11 +7,7 @@ import {
 import { activityStatus, buildWeeklyPlan, practiceFindings, validWeek, weekStart } from "./roadmap";
 
 export type LearningAction =
-  | { type: "draft/start"; draft: Draft }
-  | { type: "draft/archive" }
-  | { type: "draft/restore"; id: string }
   | { type: "roadmap/create"; week: string; regenerate?: boolean; submissionId?: string }
-  | { type: "submission/record"; submission: Submission; snapshot: Draft }
   | { type: "submission/delete"; id: string }
   | { type: "practice/draft"; key: string; response: string }
   | { type: "practice/status"; key: string; status: "saved" | "skipped" }
@@ -32,7 +27,6 @@ export function applyLearningAction(
   state: LearningState,
   action: LearningAction,
 ): LearningState {
-  const draft = state.draft;
   switch (action.type) {
     case "roadmap/create": {
       const existing = state.roadmapPlans[action.week];
@@ -48,31 +42,6 @@ export function applyLearningAction(
         : [...completed, ...plan.activities.filter((activity) => !byId.has(activity.id))];
       return { ...state, roadmapPlans: { ...state.roadmapPlans, [action.week]: plan } };
     }
-    case "draft/start":
-      return { ...state, draft: action.draft,
-        archivedDrafts: draft && draft.id !== action.draft.id
-          ? [draft, ...state.archivedDrafts.filter((item) => item.id !== draft.id)]
-          : state.archivedDrafts };
-    case "draft/archive":
-      return draft ? { ...state, draft: null, archivedDrafts: [draft, ...state.archivedDrafts.filter((item) => item.id !== draft.id)] } : state;
-    case "draft/restore": {
-      const saved = state.archivedDrafts.find((item) => item.id === action.id);
-      if (!saved || draft) return state;
-      return { ...state, draft: saved, archivedDrafts: state.archivedDrafts.filter((item) => item.id !== action.id) };
-    }
-    case "submission/record":
-      return {
-        ...state,
-        draft:
-          draft?.id === action.snapshot.id &&
-          draft.essay === action.snapshot.essay &&
-          draft.updatedAt === action.snapshot.updatedAt
-            ? null
-            : draft,
-        submissions: state.submissions.some((s) => s.id === action.submission.id)
-          ? state.submissions
-          : [action.submission, ...state.submissions],
-      };
     case "submission/delete":
       return deleteSubmission(state, action.id);
     case "practice/draft":

@@ -13,10 +13,6 @@ export function applyAndPersist(
     repository.save(next);
     return { state: next, saved: true };
   } catch {
-    // Giữ bài chờ chấm cho đến khi báo cáo được lưu.
-    return {
-      state: action.type === "submission/record" ? state : next,
-      saved: false,
-    };
+    return { state: next, saved: false };
   }
 }

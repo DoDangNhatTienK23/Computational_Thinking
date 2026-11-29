@@ -13,7 +13,10 @@ import { createSeed } from "@/data/seed";
 import {
   BrowserLearningRepository,
   accountStorageKey,
+  withoutServerEssays,
 } from "@/repositories/learning-repository";
+import { gradedSubmissions } from "@/domain/submissions";
+import { useSubmissions } from "./submissions-provider";
 import { stateSchema, type LearningState } from "@/domain/models";
 import type { LearningAction } from "@/domain/learning";
 import type { LearningRepository } from "@/repositories/learning-repository";
@@ -40,11 +43,21 @@ export function LearningProvider({ children, userId, account }: {
   account: AccountData;
 }) {
   const storageKey = accountStorageKey(userId);
-  // Hồ sơ và đề đã lưu lấy từ máy chủ; bản trong trình duyệt không được ghi đè.
+  // Hồ sơ, đề đã lưu và bài đã chấm lấy từ máy chủ; bản trong trình duyệt không được ghi đè.
   const server = useRef(account);
+  const { records } = useSubmissions();
+  const graded = useRef(gradedSubmissions(records));
   const fromServer = useCallback(
-    (value: LearningState): LearningState => ({ ...value, ...server.current }),
+    (value: LearningState): LearningState => ({
+      ...value,
+      ...server.current,
+      submissions: [...graded.current, ...value.submissions.filter((item) => item.isDemo)],
+    }),
     [],
+  );
+  const openRepository = useCallback(
+    () => withoutServerEssays(new BrowserLearningRepository(window.localStorage, storageKey)),
+    [storageKey],
   );
   const initial = useCallback(() => fromServer(createSeed()), [fromServer]);
   const [syncError, setSyncError] = useState<string | null>(null);
@@ -57,7 +70,7 @@ export function LearningProvider({ children, userId, account }: {
   const corrupt = useRef(false);
   useEffect(() => {
     try {
-      repository.current = new BrowserLearningRepository(window.localStorage, storageKey);
+      repository.current = openRepository();
       const saved = repository.current.load();
       if (saved) {
         current.current = fromServer(saved);
@@ -88,7 +101,13 @@ export function LearningProvider({ children, userId, account }: {
     };
     window.addEventListener("storage", sync);
     return () => window.removeEventListener("storage", sync);
-  }, [storageKey, initial, fromServer]);
+  }, [storageKey, initial, fromServer, openRepository]);
+  // Báo cáo mới từ máy chủ thay danh sách bài đang hiển thị.
+  useEffect(() => {
+    graded.current = gradedSubmissions(records);
+    current.current = fromServer(current.current);
+    setState(current.current);
+  }, [records, fromServer]);
   const dispatch = useCallback(
     (action: LearningAction) => {
       const result = applyAndPersist(
@@ -113,8 +132,7 @@ export function LearningProvider({ children, userId, account }: {
   const reset = useCallback(() => {
     const fresh = initial();
     try {
-      if (!repository.current)
-        repository.current = new BrowserLearningRepository(window.localStorage, storageKey);
+      repository.current ??= openRepository();
       repository.current.save(fresh);
       corrupt.current = false;
       current.current = fresh;
@@ -127,18 +145,17 @@ export function LearningProvider({ children, userId, account }: {
       );
       return false;
     }
-  }, [storageKey, initial]);
+  }, [initial, openRepository]);
   const importData = useCallback((text: string) => {
     const restored = stateSchema.parse(JSON.parse(text));
-    if (!repository.current)
-      repository.current = new BrowserLearningRepository(window.localStorage, storageKey);
+    repository.current ??= openRepository();
     const merged = fromServer(restored);
     repository.current.save(merged);
     corrupt.current = false;
     current.current = merged;
     setState(merged);
     setStorageError(null);
-  }, [storageKey, fromServer]);
+  }, [fromServer, openRepository]);
   const saveProfile = useCallback(
     async (profile: Profile) => {
       try {

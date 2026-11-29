@@ -1,24 +1,25 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createSeed } from "../src/data/seed";
-import { stateSchema, submittedDraft, elapsedTime } from "../src/domain/models";
+import { stateSchema } from "../src/domain/models";
+import { withoutServerEssays } from "../src/repositories/learning-repository";
 import { applyLearningAction, deleteSubmission } from "../src/domain/learning";
 import { applyAndPersist } from "../src/services/learning-state";
 
-const submitted = (essay: string) => submittedDraft({
-  id: "0b6f6d4e-0000-4000-8000-000000000001", promptCode: "education-ai", mode: "exam", content: essay,
-  durationSeconds: 2400, elapsedSeconds: 15, submittedAt: "2026-11-29T10:00:00.000Z",
-});
-
-test("a submitted essay waits for grading and survives a failed report save", () => {
-  const draft = submitted("This essay has more than ten words so it can be submitted.");
-  const state = applyLearningAction(createSeed(), { type: "draft/start", draft });
-  assert.equal(stateSchema.parse(state).draft?.id, draft.id);
-  assert.equal(elapsedTime(draft), 15);
-  const submission = { ...createSeed().submissions[0], id: draft.id, isDemo: false };
-  const record = { type: "submission/record", submission, snapshot: draft } as const;
-  assert.equal(applyAndPersist(state, record, null).state, state);
-  assert.equal(applyLearningAction(state, record).draft, null);
+test("essays and reports from the account are never written to the browser", () => {
+  const seed = createSeed();
+  const personal = { ...seed.submissions[0], id: "server-essay", isDemo: false };
+  let stored = seed;
+  const repository = withoutServerEssays({
+    load: () => stored, save: (state) => { stored = state; }, clear: () => {},
+  });
+  const state = { ...seed, submissions: [personal, ...seed.submissions] };
+  const result = applyAndPersist(state, { type: "report/view", id: personal.id }, repository);
+  assert.ok(result.saved);
+  assert.ok(result.state.submissions.some((item) => item.id === personal.id));
+  assert.ok(stored.submissions.length > 0);
+  assert.ok(stored.submissions.every((item) => item.isDemo));
+  assert.deepEqual(stored.reportViews, [personal.id]);
 });
 
 test("old backups receive private Vietnamese defaults and support band 4", () => {
@@ -63,17 +64,6 @@ test("saved and skipped practice validate references and completed work clears t
   } });
   assert.equal(done.attempts.length, 1);
   assert.equal(done.practiceStatuses[key], undefined);
-});
-
-test("an ungraded essay can be set aside and graded later", () => {
-  const draft = submitted("My original words must survive.");
-  const state = applyLearningAction(createSeed(), { type: "draft/start", draft });
-  const archived = applyLearningAction(state, { type: "draft/archive" });
-  assert.equal(archived.draft, null);
-  assert.equal(archived.archivedDrafts[0].essay, draft.essay);
-  const restored = applyLearningAction(archived, { type: "draft/restore", id: draft.id });
-  assert.equal(restored.draft?.essay, draft.essay);
-  assert.equal(restored.archivedDrafts.length, 0);
 });
 
 test("deleting a submission removes its new local planning and feedback references", () => {

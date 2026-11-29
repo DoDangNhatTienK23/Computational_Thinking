@@ -36,9 +36,3 @@ export const pendingSubmit = {
   read: (userId: string) => read<PendingSubmit>(key(userId, "submit")),
   write: (userId: string, value: PendingSubmit | null) => write(key(userId, "submit"), value),
 };
-
-/** Bài gốc của bản sửa khi bài gốc chỉ có trên trình duyệt (báo cáo mẫu hoặc bài cũ). */
-export const localRevision = {
-  read: (userId: string, sessionId: string) => read<string>(key(userId, `revision.${sessionId}`)),
-  write: (userId: string, sessionId: string, value: string | null) => write(key(userId, `revision.${sessionId}`), value),
-};

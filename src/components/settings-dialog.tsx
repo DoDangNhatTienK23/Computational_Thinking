@@ -59,10 +59,10 @@ export function SettingsDialog({ open, onClose, account, googleEnabled, googleNo
   return (
     <Modal open={open} onClose={onClose} title={t("Hồ sơ & cài đặt", "Profile & settings")}>
       <div className="settings-section">
-        <Badge tone="green"><HardDrive size={12} /> {t("Báo cáo lưu trên thiết bị này", "Reports stored on this device")}</Badge>
+        <Badge tone="green"><HardDrive size={12} /> {t("Bài viết và báo cáo lưu trong tài khoản", "Essays and reports stored in your account")}</Badge>
         <p className="muted mt-3">{t(
-          "Hồ sơ, đề đã lưu, bản nháp và bài đã nộp nằm trong tài khoản. Báo cáo và bài luyện còn lưu trên trình duyệt này, chưa đồng bộ giữa thiết bị. Hãy xuất bản sao trước khi đổi trình duyệt hoặc xóa dữ liệu web.",
-          "Your profile, saved prompts, drafts and submitted essays are stored in your account. Reports and practice are still stored in this browser, without device sync. Export a backup before switching browsers or clearing website data.",
+          "Hồ sơ, đề đã lưu, bản nháp, bài đã nộp và báo cáo nằm trong tài khoản. Bài luyện và lộ trình còn lưu trên trình duyệt này, chưa đồng bộ giữa thiết bị. Hãy xuất bản sao trước khi đổi trình duyệt hoặc xóa dữ liệu web.",
+          "Your profile, saved prompts, drafts, submitted essays and reports are stored in your account. Practice and weekly plans are still stored in this browser, without device sync. Export a backup before switching browsers or clearing website data.",
         )}</p>
         {googleEnabled && <Button variant="secondary" className="mt-3" disabled={linking || googleLinked} onClick={linkGoogle}>
           {googleLinked ? t("Google đã liên kết", "Google linked") : linking ? t("Đang liên kết…", "Linking…") : t("Liên kết tài khoản Google", "Link Google account")}
@@ -127,7 +127,7 @@ export function SettingsDialog({ open, onClose, account, googleEnabled, googleNo
       <PasswordSection open={open} />
       <div className="settings-section">
         <h3>{t("Dữ liệu học tập", "Learning data")}</h3>
-        <p className="muted mt-2 mb-4">{t("Bản sao gồm báo cáo và bài luyện trên trình duyệt này. Nhập bản sao sẽ thay thế các dữ liệu này; dữ liệu trong tài khoản giữ nguyên.", "Backups include the reports and practice in this browser. Importing replaces them; data in your account stays unchanged.")}</p>
+        <p className="muted mt-2 mb-4">{t("Nhập bản sao sẽ thay thế bài luyện và lộ trình trên trình duyệt này. Bài viết, báo cáo và dữ liệu khác trong tài khoản giữ nguyên.", "Importing a backup replaces the practice and plans in this browser. Essays, reports and other account data stay unchanged.")}</p>
         <div className="flex flex-wrap gap-2">
           <Button variant="secondary" onClick={exportData}><Download size={16} /> {t("Xuất bản sao", "Export backup")}</Button>
           <Button variant="secondary" onClick={() => fileRef.current?.click()}><Upload size={16} /> {t("Nhập bản sao", "Import backup")}</Button>
@@ -155,7 +155,7 @@ export function SettingsDialog({ open, onClose, account, googleEnabled, googleNo
       </div>
       <div className="danger-zone">
         <div className="flex items-center gap-2"><Trash2 size={16} /><h3>{t("Đặt lại dữ liệu cục bộ", "Reset local learning data")}</h3></div>
-        <p className="muted mt-2">{t("Xóa dữ liệu học tập trên trình duyệt này và đưa về dữ liệu mẫu. Dữ liệu trong tài khoản (hồ sơ, đề đã lưu, bản nháp, bài đã nộp) vẫn được giữ.", "Replaces learning data in this browser with sample data. Data in your account (profile, saved prompts, drafts, submissions) is kept.")}</p>
+        <p className="muted mt-2">{t("Xóa dữ liệu học tập trên trình duyệt này và đưa về dữ liệu mẫu. Dữ liệu trong tài khoản (hồ sơ, đề đã lưu, bản nháp, bài đã nộp, báo cáo) vẫn được giữ.", "Replaces learning data in this browser with sample data. Data in your account (profile, saved prompts, drafts, submissions, reports) is kept.")}</p>
         {confirmReset ? <div className="mt-4">
           <p className="text-sm mb-3 font-semibold">{t("Dữ liệu cá nhân sẽ bị xóa. Bạn đã xuất bản sao cần giữ?", "Your personal learning data will be removed. Have you exported anything you want to keep?")}</p>
           <div className="flex gap-2">

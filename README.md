@@ -4,8 +4,8 @@
 Người học chọn đề, viết bài, đọc phản hồi cơ bản, luyện điểm yếu và tự sửa bài.
 
 Đăng ký bằng tên hiển thị, email, mật khẩu và đồng ý chính sách dữ liệu;
-đăng nhập bằng email/mật khẩu hoặc Google. Tài khoản, hồ sơ, đề, phiên viết, bản nháp và bài nộp lưu trong PostgreSQL.
-Báo cáo, bài luyện và lộ trình còn lưu riêng theo user id trên trình duyệt, chưa đồng bộ giữa các thiết bị.
+đăng nhập bằng email/mật khẩu hoặc Google. Tài khoản, hồ sơ, đề, phiên viết, bản nháp, bài nộp và báo cáo chấm lưu trong PostgreSQL.
+Bài luyện và lộ trình còn lưu riêng theo user id trên trình duyệt, chưa đồng bộ giữa các thiết bị.
 Mặc định, bộ kiểm tra cơ bản không chấm band. Khi bật Local AI, Mistral 7B đưa ra điểm, lý do và hướng cải thiện trong cùng lượt chấm. Qwen chỉ dịch phần nhận xét sang tiếng Việt. Kết quả thử nghiệm chưa được hiệu chuẩn với giám khảo.
 
 ## Chạy local
@@ -103,7 +103,7 @@ docker compose down -v
 
 ## Local AI
 
-Mistral có thể chạy trên GPU của máy này và được Next.js gọi qua HTTP. Đây là chế độ thử nghiệm: checkpoint đã kiểm tra có thể nhận xét sai và không phát hiện bài lệch đề. Chưa có hiệu chuẩn với giám khảo.
+Mistral có thể chạy trên GPU của máy này và được worker chấm bài gọi qua HTTP. Đây là chế độ thử nghiệm: checkpoint đã kiểm tra có thể nhận xét sai và không phát hiện bài lệch đề. Chưa có hiệu chuẩn với giám khảo.
 
 Thêm vào `.env.local` ở thư mục gốc (không dùng tiền tố `NEXT_PUBLIC_`):
 
@@ -128,13 +128,29 @@ npm.cmd run ai:serve
 npm.cmd run dev
 ```
 
-Kiểm tra AI sẵn sàng tại `http://127.0.0.1:8001/health`, rồi nộp bài trên website. Bài viết đi từ trình duyệt đến `/api/evaluations`, sau đó đến AI local bằng khóa phía máy chủ. Dịch vụ chỉ nghe trên loopback, không mở ra Internet, xử lý một bài mỗi lần và có thể mất vài phút. Website chờ tối đa khoảng 5 phút; lỗi kết nối hoặc kết quả AI không hợp lệ giữ lại bản nháp để thử lại, không tạo điểm thay thế.
+Kiểm tra AI sẵn sàng tại `http://127.0.0.1:8001/health`. Dịch vụ chỉ nghe trên loopback, không mở ra Internet, xử lý một bài mỗi lần và có thể mất vài phút.
 
-Khi xác nhận nộp, đồng hồ dừng, bài được khóa trong cơ sở dữ liệu và một bản giữ trên trình duyệt để chờ chấm. Trang chờ tự mở báo cáo khi chấm xong. Nếu lỗi, thử chấm lại từ trang chờ với cùng bài đã nộp.
+## Chấm bài (worker)
 
-Báo cáo AI lấy band tổng, điểm và lý do của bốn tiêu chí, cùng đề xuất cải thiện từ phản hồi gốc của Mistral. Qwen dịch các mục nhận xét và không nhận đề hoặc bài viết để chấm lại. Website đối chiếu trích dẫn của Mistral với bài trước khi tô sáng và giữ nguyên câu viết lại do Mistral đề xuất. Mục chưa dịch được vẫn hiển thị nhận xét gốc. Để quay lại kiểm tra cơ bản, xóa giá trị `LLM_BASE_URL` rồi khởi động lại website.
+Nộp bài tạo một lượt chấm `queued` trong bảng `assessment_runs`. Website không tự chấm: **worker** lấy bài đang chờ, chấm và ghi điểm, nhận xét vào database.
 
-Bốn tiêu chí được hiển thị cùng lúc với số từ, số đoạn, từ nối được nhận diện, từ nội dung viết giống nhau ít nhất ba lần và số chỗ ngữ pháp cần kiểm tra. Harper chạy offline trong tiến trình website để phát hiện một số lỗi ngữ pháp, chính tả và lặp từ, không tham gia tính band. Các góp ý có vị trí được tô màu và hiện cách sửa ngay dưới đoạn. Báo cáo đã lưu hiển thị lại các góp ý hiện có; nộp lại bài để bổ sung kết quả kiểm tra câu.
+```powershell
+npm.cmd run worker              # cần LLM_BASE_URL và dịch vụ AI đang chạy (npm run ai:serve)
+npm.cmd run worker -- --once    # chấm hết bài đang chờ rồi thoát
+npm.cmd run worker -- --basic   # không cần AI: chỉ kiểm tra cơ bản, KHÔNG có band
+```
+
+Worker dùng `DATABASE_URL` trong `.env.local`, nên chạy trên máy có AI là đủ: web ở máy khác dùng chung database sẽ thấy báo cáo. Cẩn thận với `--basic` trên database dùng chung: nó chấm mọi bài đang chờ và bài đã chấm không được chấm lại.
+
+- Chưa có worker: bài nằm trong hàng chờ, học viên đóng trang vẫn không mất.
+- AI chưa bật: worker chờ, không đánh lỗi bài.
+- Lỗi tạm thời (mất kết nối, quá 5 phút) được thử lại tối đa 3 lần, cách nhau tăng dần. Kết quả sai định dạng hoặc trích dẫn không có trong bài thì đánh `failed`; học viên bấm **Chấm lại** (mỗi bài tối đa 3 lượt).
+- Lượt `running` quá 10 phút (worker bị tắt giữa chừng) được đưa về hàng chờ.
+- Bài nộp từ trước chưa có lượt chấm được worker tự xếp hàng.
+
+Báo cáo AI lấy band tổng, điểm và lý do của bốn tiêu chí, cùng đề xuất cải thiện từ phản hồi gốc của Mistral. Qwen dịch các mục nhận xét và không nhận đề hoặc bài viết để chấm lại. Website đối chiếu trích dẫn của Mistral với bài trước khi tô sáng và giữ nguyên câu viết lại do Mistral đề xuất. Mục chưa dịch được vẫn hiển thị nhận xét gốc.
+
+Bốn tiêu chí được hiển thị cùng lúc với số từ, số đoạn, từ nối được nhận diện, từ nội dung viết giống nhau ít nhất ba lần và số chỗ ngữ pháp cần kiểm tra. Harper chạy offline trong tiến trình worker để phát hiện một số lỗi ngữ pháp, chính tả và lặp từ, không tham gia tính band. Các góp ý có vị trí được tô màu và hiện cách sửa ngay dưới đoạn.
 
 Bản thử này dùng lại runtime `tmp/mistral-pilot/.venv` và các trọng số đã tải trong `tmp/mistral-pilot/hub`. Cần giữ hai thư mục này. Máy khác phải chuẩn bị runtime và đúng các snapshot được ghi trong `scripts/local_ai_server.py`; đây chưa phải gói triển khai độc lập. Runtime hiện có Python 3.14, PyTorch 2.11/CUDA 12.8, Transformers 5.16.1, PEFT 0.22.0, bitsandbytes 0.50.2, FastAPI 0.136.3, Uvicorn 0.52.4 và python-dotenv 1.2.3.
 
@@ -165,7 +181,7 @@ Trang đăng nhập có liên kết **Quên mật khẩu?**. Email chứa liên 
 ```text
 src/
 ├── app/                         # Next.js routes, pages và layout
-│   └── api/evaluations/route.ts  # Validate request, gọi evaluator
+│   └── api/                     # API: hồ sơ, phiên viết, bài nộp, đánh giá nhận xét
 ├── auth/                        # Better Auth server/client/config
 ├── components/                  # UI và React adapter cho learning state
 ├── domain/
@@ -174,11 +190,15 @@ src/
 ├── services/
 │   ├── learning-state.ts        # Apply action + chính sách lưu trữ
 │   ├── evaluator.ts             # Evaluator interface + basic implementation
-│   └── http-evaluator.ts        # Browser HTTP adapter, validate response
+│   └── local-evaluator.ts       # Gọi AI local, kiểm tra kết quả
 ├── repositories/
 │   └── learning-repository.ts   # Storage interface + localStorage adapter
+├── server/
+│   ├── grading/                 # Chọn dịch vụ chấm, chuyển kết quả thành dòng dữ liệu
+│   └── repositories/            # SQL
 └── data/                        # Đề, bài luyện và dữ liệu mẫu
-scripts/migrate-auth.ts          # Schema migration từ config Better Auth
+worker/index.ts                  # Vòng lặp chấm bài
+database/                        # schema.sql, seed.sql
 compose.yaml                     # PostgreSQL local
 ```
 
@@ -186,11 +206,12 @@ compose.yaml                     # PostgreSQL local
 
 - Hồ sơ có email chỉ đọc, tên, band 4.0–9.0, ngày thi, ngôn ngữ Việt/Anh và tùy chọn ẩn danh tính trên thanh điều hướng.
 - Phòng viết tự lưu bản nháp lên máy chủ mỗi 10 giây, đồng hồ tính ở máy chủ, hỏi tiếp tục bài đang viết và mở xác nhận khi hết giờ. Mỗi học viên có tối đa một phiên đang viết. Mất mạng thì giữ tạm trên trình duyệt; hai thiết bị cùng sửa thì báo xung đột, không ghi đè.
-- Báo cáo tách Hữu ích, Không hữu ích và ghi chú báo lỗi; bài luyện có Lưu để làm sau và Bỏ qua. Những phản hồi này chỉ được lưu trên trình duyệt, chưa gửi quản trị viên.
+- Báo cáo lưu trong tài khoản, xem được trên thiết bị khác. Hữu ích, Không hữu ích và báo lỗi chấm lưu vào `feedback_ratings`; màn quản trị đọc báo lỗi chưa làm. Xóa bài sẽ xóa cả bản nháp, báo cáo và đánh giá.
+- Bài luyện có Lưu để làm sau và Bỏ qua; trạng thái này còn lưu trên trình duyệt.
 - Lộ trình lưu kế hoạch theo tuần, có trạng thái hoạt động và cập nhật khi đổi mục tiêu. Lịch sử có lọc ngày/chủ đề và phân trang; biểu đồ ưu tiên bài cá nhân đã có điểm, dữ liệu mẫu luôn có nhãn riêng.
 - Bài luyện có ba mức Nền tảng / Phát triển / Nâng cao, mỗi mức có trọng tâm, ví dụ và bài chuyển giao riêng (`src/data/lessons.ts`). Mức được chọn theo thứ tự: `level` do evaluator gắn cho từng nhận xét → điểm tiêu chí của bài → một band dưới mục tiêu khi chưa có đánh giá (`src/domain/level.ts`). Màn luyện tập ghi rõ mức lấy từ nguồn nào.
 - `/prototype/admin` gồm sáu màn quản trị với dữ liệu giả lập: ngân hàng đề, duyệt nội dung, bài luyện, rubric, người dùng và báo lỗi. Mọi thay đổi trong màn này chỉ ở bộ nhớ trang và mất khi tải lại; không truy cập tài khoản hoặc bài viết thật.
 
-Chưa có dịch vụ AI cloud hoặc hàng đợi nền, đồng bộ báo cáo và bài luyện giữa các thiết bị, API quản trị thật hoặc xóa tài khoản thật. Local AI là bản thử trên máy cá nhân, xử lý một bài mỗi lần. Tên đề, bài luyện và nội dung phản hồi được giữ nguyên ngôn ngữ biên soạn; các điều khiển chính có Việt/Anh. Không gán điểm band, độ tin cậy hay mức thành thạo giả cho kết quả kiểm tra cơ bản.
+Chưa có dịch vụ AI cloud, đồng bộ bài luyện và lộ trình giữa các thiết bị, API quản trị thật hoặc xóa tài khoản thật. Local AI là bản thử trên máy cá nhân, xử lý một bài mỗi lần. Tên đề, bài luyện và nội dung phản hồi được giữ nguyên ngôn ngữ biên soạn; các điều khiển chính có Việt/Anh. Không gán điểm band, độ tin cậy hay mức thành thạo giả cho kết quả kiểm tra cơ bản.
 
 Chạy kiểm tra bằng `npm test`, `npm run typecheck` và `npm run build`. Các test nằm trong `tests/`; không cần gọi AI thật để chạy chúng.

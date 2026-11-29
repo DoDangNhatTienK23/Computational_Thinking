@@ -18,7 +18,7 @@ const responseSchema = mistralFeedbackSchema.extend({
 const skills = { TR: "argument", CC: "cohesion", LR: "precision", GRA: "sentence" } as const;
 
 export class LocalEvaluationError extends Error {
-  constructor(message: string, readonly status = 503) { super(message); }
+  constructor(message: string, readonly status = 503, readonly code?: "no_evidence") { super(message); }
 }
 
 export function createLocalEvaluator(
@@ -44,7 +44,7 @@ export function createLocalEvaluator(
         });
       } catch (error) {
         if (error instanceof Error && ["TimeoutError", "AbortError"].includes(error.name))
-          throw new LocalEvaluationError("AI chấm quá lâu. Bản nháp vẫn được giữ; hãy thử lại.", 504);
+          throw new LocalEvaluationError("AI chấm quá lâu.", 504);
         throw new LocalEvaluationError("Không kết nối được AI local. Hãy chạy npm run ai:serve rồi thử lại.");
       }
       if (!response.ok) {
@@ -53,7 +53,7 @@ export function createLocalEvaluator(
         throw new LocalEvaluationError(detail.success ? detail.data.detail : "AI local chưa chấm được bài. Hãy kiểm tra dịch vụ và thử lại.", [413, 422, 502, 503].includes(response.status) ? response.status : 503);
       }
       const parsed = responseSchema.safeParse(await response.json().catch(() => null));
-      if (!parsed.success) throw new LocalEvaluationError("AI trả kết quả không hợp lệ. Bản nháp vẫn được giữ; hãy thử lại.", 502);
+      if (!parsed.success) throw new LocalEvaluationError("AI trả kết quả không hợp lệ.", 502);
       const result = parsed.data;
       const blocks = paragraphs(essay);
       const findings: Finding[] = [];
@@ -71,6 +71,8 @@ export function createLocalEvaluator(
           title: note.evidence, explanation: original, action: "", kind: "observation", skill: skills[note.criterion],
         });
       }
+      if (result.annotations.length > 0 && findings.length === 0)
+        throw new LocalEvaluationError("Không nhận xét nào có đoạn trích trong bài.", 502, "no_evidence");
       return {
         provider: "local-mistral", rubricVersion: "task2-reference-1.0",
         overall: result.overall,

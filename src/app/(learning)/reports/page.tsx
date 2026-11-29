@@ -7,6 +7,7 @@ import { useLearning } from "@/components/learning-provider";
 import { useLocale } from "@/components/locale";
 import { PageIntro, EmptyState, Button } from "@/components/ui";
 import { SubmissionCard } from "@/components/submission-card";
+import { AwaitingEssays } from "@/components/grading-status";
 import { useCatalog } from "@/components/catalog-provider";
 
 export default function Reports() {
@@ -55,6 +56,7 @@ export default function Reports() {
           <div key={stat.label} className="panel stat-card"><span className="stat-icon"><stat.icon size={21} /></span><div><span className="muted text-sm">{stat.label}</span><strong>{stat.value}</strong><span className="text-xs muted">{stat.detail}</span></div></div>
         ))}
       </div>
+      <AwaitingEssays />
       <div className="reports-toolbar">
         <div className="segmented" aria-label={t("Loại bài viết", "Essay type")}>
           {[["all", t("Tất cả", "All")], ["personal", `${t("Bài của tôi", "My essays")} (${personal.length})`], ["sample", t("Báo cáo mẫu", "Sample reports")]].map(([id, label]) => (
