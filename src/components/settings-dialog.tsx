@@ -1,207 +1,103 @@
 "use client";
 
-import { useRef, useState } from "react";
-import {
-  Download,
-  Upload,
-  Check,
-  AlertCircle,
-  Trash2,
-  HardDrive,
-} from "lucide-react";
+import Link from "next/link";
+import { useState } from "react";
+import { Download, Check, AlertCircle, HardDrive } from "lucide-react";
 import { useLearning } from "./learning-provider";
+import { useLocale } from "./locale";
+import { PasswordSection } from "./password-section";
 import { Modal, Button, Badge } from "./ui";
+import { GoogleLink } from "./google-link";
+import { profileSchema } from "@/domain/models";
+import { DeleteAccount } from "./delete-account";
+import type { AccountUser } from "./account-session";
 
-export function SettingsDialog({
-  open,
-  onClose,
-}: {
+export function SettingsDialog({ open, onClose, account, googleEnabled, googleNotice }: {
   open: boolean;
   onClose: () => void;
+  account: AccountUser;
+  googleEnabled: boolean;
+  googleNotice?: string;
 }) {
-  const { state, dispatch, reset, importData } = useLearning();
+  const { profile: current, saveProfile } = useLearning();
+  const { t } = useLocale();
   const [message, setMessage] = useState("");
-  const [confirmReset, setConfirmReset] = useState(false);
-  const fileRef = useRef<HTMLInputElement>(null);
-  function exportData() {
-    const url = URL.createObjectURL(
-      new Blob([JSON.stringify(state, null, 2)], { type: "application/json" }),
-    );
-    const anchor = document.createElement("a");
-    anchor.href = url;
-    anchor.download = `bandcraft-backup-${new Date().toISOString().slice(0, 10)}.json`;
-    anchor.click();
-    URL.revokeObjectURL(url);
-    setMessage("Đã xuất bản sao dữ liệu của phiên trình duyệt này.");
-  }
+  const [savingProfile, setSavingProfile] = useState(false);
+
   return (
-    <Modal open={open} onClose={onClose} title="Góc học tập của bạn">
+    <Modal open={open} onClose={onClose} title={t("Hồ sơ & cài đặt", "Profile & settings")}>
       <div className="settings-section">
-        <Badge tone="green">
-          <HardDrive size={12} /> Lưu trên thiết bị này
-        </Badge>
-        <p className="muted mt-3">
-          Bản POC chưa có tài khoản hoặc đồng bộ đám mây. Hãy xuất bản sao trước
-          khi đổi trình duyệt hoặc xóa dữ liệu web.
-        </p>
+        <Badge tone="green"><HardDrive size={12} /> {t("Dữ liệu lưu trong tài khoản", "Data stored in your account")}</Badge>
+        <p className="muted mt-3">{t(
+          "Hồ sơ, đề đã lưu, bài viết, báo cáo, bài luyện và lộ trình đều nằm trong tài khoản, mở được trên thiết bị khác.",
+          "Your profile, saved prompts, essays, reports, practice and weekly plans are stored in your account and available on any device.",
+        )}</p>
+        {googleEnabled && <GoogleLink open={open} returnPath="/" onError={setMessage} />}
+        {googleNotice && <p className="notice mt-3" role="status">{googleNotice}</p>}
       </div>
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          const data = new FormData(e.currentTarget);
-          const saved = dispatch({
-            type: "profile/update",
-            profile: {
-              name: String(data.get("name")).trim() || "Bạn",
-              targetBand: Number(data.get("target")),
-              examDate: String(data.get("examDate")),
-            },
-          });
-          setMessage(
-            saved
-              ? "Đã lưu mục tiêu học tập."
-              : "Mục tiêu đang giữ trong tab này. Hãy xuất bản sao vì thiết bị chưa lưu được.",
-          );
-        }}
-        key={
-          state.profile.name + state.profile.targetBand + state.profile.examDate
+      <form key={JSON.stringify(current)} onSubmit={async (event) => {
+        event.preventDefault();
+        const data = new FormData(event.currentTarget);
+        const name = String(data.get("name")).trim();
+        if (!name) {
+          setMessage(t("Tên hiển thị không được để trống.", "Display name cannot be blank."));
+          return;
         }
-      >
-        <label className="field-label" htmlFor="profile-name">
-          Tên hiển thị
-        </label>
-        <input
-          id="profile-name"
-          className="input"
-          name="name"
-          defaultValue={state.profile.name}
-          maxLength={60}
-          required
-        />
+        const profile = profileSchema.safeParse({
+          ...current,
+          name,
+          targetBand: Number(data.get("target")),
+          examDate: String(data.get("examDate")),
+          language: data.get("language") === "en" ? "en" : "vi",
+          privateProfile: data.get("privateProfile") === "on",
+        });
+        if (!profile.success) {
+          setMessage(t("Hồ sơ không hợp lệ. Tên tối đa 60 ký tự, band từ 4.0 đến 9.0 với bước 0.5.", "Invalid profile. Use a name up to 60 characters and a target band from 4.0 to 9.0 in 0.5 steps."));
+          return;
+        }
+        const english = data.get("language") === "en";
+        setSavingProfile(true);
+        const saved = await saveProfile(profile.data);
+        setSavingProfile(false);
+        setMessage(saved
+          ? english ? "Profile saved to your account." : "Đã lưu hồ sơ vào tài khoản."
+          : english ? "The profile was not saved. Check your connection and try again." : "Chưa lưu được hồ sơ. Hãy kiểm tra kết nối và thử lại.");
+      }}>
+        <label className="field-label" htmlFor="profile-email">Email</label>
+        <input id="profile-email" className="input" type="email" value={account.email} readOnly />
+        <label className="field-label mt-4" htmlFor="profile-name">{t("Tên hiển thị", "Display name")}</label>
+        <input id="profile-name" className="input" name="name" defaultValue={current.name} maxLength={60} required />
         <div className="grid grid-cols-2 gap-4 mt-4">
           <div>
-            <label className="field-label" htmlFor="target-band">
-              Band mục tiêu
-            </label>
-            <select
-              id="target-band"
-              name="target"
-              className="input"
-              defaultValue={state.profile.targetBand}
-            >
-              {[5, 5.5, 6, 6.5, 7, 7.5, 8, 8.5, 9].map((b) => (
-                <option key={b} value={b}>
-                  {b.toFixed(1)}
-                </option>
-              ))}
+            <label className="field-label" htmlFor="target-band">{t("Band mục tiêu", "Target band")}</label>
+            <select id="target-band" name="target" className="input" defaultValue={current.targetBand}>
+              {[4, 4.5, 5, 5.5, 6, 6.5, 7, 7.5, 8, 8.5, 9].map((band) => <option key={band} value={band}>{band.toFixed(1)}</option>)}
             </select>
           </div>
           <div>
-            <label className="field-label" htmlFor="exam-date">
-              Ngày thi (tùy chọn)
-            </label>
-            <input
-              id="exam-date"
-              name="examDate"
-              type="date"
-              className="input"
-              defaultValue={state.profile.examDate}
-            />
+            <label className="field-label" htmlFor="exam-date">{t("Ngày thi (tùy chọn)", "Exam date (optional)")}</label>
+            <input id="exam-date" name="examDate" type="date" className="input" defaultValue={current.examDate} />
           </div>
         </div>
-        <Button type="submit" className="mt-5">
-          <Check size={16} /> Lưu mục tiêu
-        </Button>
+        <label className="field-label mt-4" htmlFor="profile-language">{t("Ngôn ngữ giao diện", "Interface language")}</label>
+        <select id="profile-language" name="language" className="input" defaultValue={current.language}>
+          <option value="vi">Tiếng Việt</option><option value="en">English</option>
+        </select>
+        <label className="flex items-start gap-2 mt-4">
+          <input type="checkbox" name="privateProfile" defaultChecked={current.privateProfile} aria-describedby="profile-privacy" />
+          <span>{t("Ẩn danh tính trên thanh điều hướng", "Hide identity in navigation")}</span>
+        </label>
+        <p id="profile-privacy" className="muted text-sm mt-2">{t("Bật mặc định: ẩn tên và chữ viết tắt trên thanh điều hướng khi dùng chung màn hình. Cài đặt này không tạo hồ sơ công khai hay chia sẻ bài viết.", "On by default: hides your name and initials in navigation when sharing your screen. This setting does not publish a profile or share essays.")}</p>
+        <Button type="submit" className="mt-5" disabled={savingProfile}><Check size={16} /> {t("Lưu hồ sơ", "Save profile")}</Button>
       </form>
+      <PasswordSection open={open} />
       <div className="settings-section">
-        <h3>Dữ liệu học tập</h3>
-        <p className="muted mt-2 mb-4">
-          Bản sao gồm nháp, bài nộp, bài luyện và mục tiêu. Nhập bản sao sẽ thay
-          thế dữ liệu hiện tại.
-        </p>
-        <div className="flex flex-wrap gap-2">
-          <Button variant="secondary" onClick={exportData}>
-            <Download size={16} /> Xuất bản sao
-          </Button>
-          <Button variant="secondary" onClick={() => fileRef.current?.click()}>
-            <Upload size={16} /> Nhập bản sao
-          </Button>
-        </div>
-        <input
-          ref={fileRef}
-          className="sr-only"
-          aria-label="Nhập dữ liệu JSON"
-          type="file"
-          accept=".json,application/json"
-          onChange={async (e) => {
-            const f = e.target.files?.[0];
-            if (!f) return;
-            if (f.size > 10000000) {
-              setMessage("Tệp vượt giới hạn 10 MB.");
-              return;
-            }
-            try {
-              importData(await f.text());
-              setMessage("Đã khôi phục dữ liệu từ bản sao.");
-            } catch {
-              setMessage(
-                "Không thể nhập: định dạng hoặc phiên bản dữ liệu không hợp lệ. Dữ liệu hiện tại vẫn được giữ.",
-              );
-            }
-            e.target.value = "";
-          }}
-        />
+        <h3>{t("Dữ liệu học tập", "Learning data")}</h3>
+        <p className="muted mt-2 mb-4">{t("Lưu hồ sơ, bài viết, phản hồi và bài luyện thành file PDF dễ đọc.", "Save your profile, essays, feedback and practice as a readable PDF.")}</p>
+        <Link href="/export" className="btn btn-secondary" onClick={onClose}><Download size={16} /> {t("Xuất dữ liệu", "Export data")}</Link>
       </div>
-      <div className="danger-zone">
-        <div className="flex items-center gap-2">
-          <Trash2 size={16} />
-          <h3>Đặt lại bản demo</h3>
-        </div>
-        <p className="muted mt-2">
-          Xóa bài viết, bài luyện và cài đặt trên trình duyệt này; đưa về dữ
-          liệu mẫu ban đầu.
-        </p>
-        {confirmReset ? (
-          <div className="mt-4">
-            <p className="text-sm mb-3 font-semibold">
-              Dữ liệu cá nhân sẽ bị xóa. Bạn đã xuất bản sao cần giữ?
-            </p>
-            <div className="flex gap-2">
-              <Button
-                variant="danger"
-                onClick={() => {
-                  const success = reset();
-                  setConfirmReset(false);
-                  setMessage(
-                    success
-                      ? "Đã đặt lại dữ liệu demo."
-                      : "Chưa thể đặt lại dữ liệu. Kiểm tra thông báo lưu trữ.",
-                  );
-                }}
-              >
-                Xóa và đặt lại
-              </Button>
-              <Button variant="ghost" onClick={() => setConfirmReset(false)}>
-                Hủy
-              </Button>
-            </div>
-          </div>
-        ) : (
-          <Button
-            variant="ghost"
-            className="mt-3 danger-text"
-            onClick={() => setConfirmReset(true)}
-          >
-            Đặt lại dữ liệu
-          </Button>
-        )}
-      </div>
-      {message && (
-        <div role="status" className="notice mt-4">
-          <AlertCircle size={17} />
-          <p>{message}</p>
-        </div>
-      )}
+      <DeleteAccount userId={account.id} />
+      {message && <div role="status" className="notice mt-4"><AlertCircle size={17} /><p>{message}</p></div>}
     </Modal>
   );
 }

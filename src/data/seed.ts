@@ -1,4 +1,4 @@
-import type { Evaluation, LearningState, Submission } from "@/domain/models";
+import type { Evaluation, Submission } from "@/domain/models";
 
 export const demoEssay = `Artificial intelligence is increasingly being used in education, raising questions about the future role of teachers. While some believe that intelligent software could eventually replace classroom educators, I argue that teachers will remain essential because learning involves more than the delivery of information.
 
@@ -74,7 +74,8 @@ const seedDate = (daysAgo: number) => {
   d.setHours(16, 42, 0, 0);
   return d.toISOString();
 };
-export function createSeed(): LearningState {
+/** Báo cáo minh họa cho tài khoản chưa có bài. Chỉ để xem, không lưu gì. */
+export function sampleSubmissions(): Submission[] {
   const sample = (
     id: string,
     promptId: string,
@@ -99,19 +100,9 @@ export function createSeed(): LearningState {
       },
     },
   });
-  return {
-    version: 1,
-    profile: { name: "Minh Anh", targetBand: 7.5, examDate: "" },
-    draft: null,
-    submissions: [
-      sample("demo-03", "education-ai", 1, 7),
-      sample("demo-02", "education-ai", 4, 6.5),
-      sample("demo-01", "education-ai", 8, 6),
-    ],
-    attempts: [],
-    bookmarks: ["education-ai", "climate-growth"],
-    feedbackVotes: {},
-    exerciseDrafts: {},
-    reportViews: [],
-  };
+  return [
+    sample("demo-03", "education-ai", 1, 7),
+    sample("demo-02", "education-ai", 4, 6.5),
+    sample("demo-01", "education-ai", 8, 6),
+  ];
 }

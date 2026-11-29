@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import {
   Feather,
   Plus,
@@ -12,31 +12,48 @@ import {
   Settings2,
   CircleHelp,
   ShieldCheck,
-  AlertTriangle,
+  LogOut,
 } from "lucide-react";
 import { useLearning } from "./learning-provider";
+import { useWritingSession } from "./writing-session";
 import { SettingsDialog } from "./settings-dialog";
+import type { AccountUser } from "./account-session";
+import { useLocale } from "./locale";
+import { useAccountReturn } from "./google-link";
+import { ThemeToggle } from "./theme-toggle";
 
 const nav = [
-  { href: "/", label: "Tổng quan" },
-  { href: "/workspace", label: "Phòng viết" },
-  { href: "/reports", label: "Phản hồi" },
-  { href: "/library", label: "Thư viện đề" },
-  { href: "/plan", label: "Lộ trình" },
+  { href: "/", label: "Tổng quan", en: "Overview" },
+  { href: "/workspace", label: "Phòng viết", en: "Writing room" },
+  { href: "/reports", label: "Phản hồi", en: "Feedback" },
+  { href: "/library", label: "Thư viện đề", en: "Prompt library" },
+  { href: "/plan", label: "Lộ trình", en: "Learning plan" },
 ];
-export function AppShell({ children }: { children: ReactNode }) {
+export function AppShell({ children, account, googleEnabled, onSignOut, signingOut }: {
+  children: ReactNode;
+  account: AccountUser;
+  googleEnabled: boolean;
+  onSignOut: () => Promise<void>;
+  signingOut: boolean;
+}) {
   const pathname = usePathname();
-  const { state, ready, storageError } = useLearning();
-  const [settingsOpen, setSettingsOpen] = useState(false);
+  const { profile } = useLearning();
+  const { language, t } = useLocale();
+  const { session: writing } = useWritingSession();
+  const { settingsOpen, setSettingsOpen, googleNotice, dismissNotice } = useAccountReturn();
+  // Nội dung chỉ vẽ ở trình duyệt: ngày giờ theo múi giờ và định dạng của người học, không lệch với máy chủ.
+  const [ready, setReady] = useState(false);
+  useEffect(() => setReady(true), []);
   const [mobileOpen, setMobileOpen] = useState(false);
+  useEffect(() => { document.documentElement.lang = language; }, [language]);
   return (
     <>
       <a className="skip-link" href="#main-content">
-        Chuyển đến nội dung chính
+        {t("Chuyển đến nội dung chính", "Skip to main content")}
       </a>
       <header className="site-header">
         <div className="header-inner">
-          <Link href="/" className="brand" aria-label="BandCraft — Trang chủ">
+          <Link href="/" className="brand" aria-label={t("BandCraft — Trang chủ", "BandCraft — Home")}>
             <span className="brand-mark">
               <Feather size={21} strokeWidth={1.8} />
             </span>
@@ -45,7 +62,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             </span>
             <span className="brand-tag">TASK 2</span>
           </Link>
-          <nav className="desktop-nav" aria-label="Điều hướng chính">
+          <nav className="desktop-nav" aria-label={t("Điều hướng chính", "Main navigation")}>
             {nav.map((item) => (
               <Link
                 key={item.href}
@@ -58,29 +75,31 @@ export function AppShell({ children }: { children: ReactNode }) {
                 }
                 aria-current={pathname === item.href ? "page" : undefined}
               >
-                {item.label}
+                {t(item.label, item.en)}
               </Link>
             ))}
           </nav>
           <div className="header-actions">
+            <ThemeToggle />
             <button
               className="target-chip"
               onClick={() => setSettingsOpen(true)}
-              aria-label="Đổi band mục tiêu"
+              aria-label={t("Đổi band mục tiêu", "Change target band")}
             >
-              <span>Mục tiêu</span>
-              <strong>{state.profile.targetBand.toFixed(1)}</strong>
+              <span>{t("Mục tiêu", "Target")}</span>
+              <strong>{profile.targetBand.toFixed(1)}</strong>
             </button>
             <Link href="/library" className="btn btn-primary header-write">
-              <Plus size={16} /> Bài viết mới
+              <Plus size={16} /> {t("Bài viết mới", "New essay")}
             </Link>
             <span className="header-divider" />
             <button
               className="avatar"
               onClick={() => setSettingsOpen(true)}
-              aria-label="Cài đặt hồ sơ"
+              aria-label={t("Cài đặt hồ sơ", "Profile settings")}
+              title={profile.privateProfile ? undefined : profile.name}
             >
-              {state.profile.name
+              {profile.privateProfile ? "BC" : profile.name
                 .split(" ")
                 .filter(Boolean)
                 .slice(-2)
@@ -92,14 +111,26 @@ export function AppShell({ children }: { children: ReactNode }) {
               className="icon-button mobile-menu-toggle"
               onClick={() => setMobileOpen((v) => !v)}
               aria-expanded={mobileOpen}
-              aria-label="Mở điều hướng"
+              aria-label={t("Mở điều hướng", "Open navigation")}
             >
               {mobileOpen ? <X size={22} /> : <Menu size={22} />}
+            </button>
+            <button
+              className="icon-button"
+              aria-label={t("Đăng xuất", "Sign out")}
+              title={t("Đăng xuất", "Sign out")}
+              disabled={signingOut}
+              onClick={() => {
+                if (writing && !window.confirm(t("Bạn đang có bài viết dở. Đăng nhập lại để viết tiếp; đồng hồ đang chạy sẽ không dừng. Đăng xuất?", "You have an unfinished essay. Sign in again to continue; a running timer does not stop. Sign out?"))) return;
+                void onSignOut();
+              }}
+            >
+              <LogOut size={18} />
             </button>
           </div>
         </div>
         {mobileOpen && (
-          <nav className="mobile-nav" aria-label="Điều hướng trên điện thoại">
+          <nav className="mobile-nav" aria-label={t("Điều hướng trên điện thoại", "Mobile navigation")}>
             {nav.map((item) => (
               <Link
                 key={item.href}
@@ -107,7 +138,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 onClick={() => setMobileOpen(false)}
                 className={pathname === item.href ? "active" : ""}
               >
-                {item.label}
+                {t(item.label, item.en)}
                 <ArrowUpRight size={16} />
               </Link>
             ))}
@@ -118,32 +149,18 @@ export function AppShell({ children }: { children: ReactNode }) {
         <div className="container flex items-center justify-between gap-3">
           <span className="flex items-center gap-2">
             <span className="status-dot" />{" "}
-            {pathname === "/classroom"
-              ? "Không gian giáo viên · Xem trước"
-              : "Không gian tự học"}{" "}
+            {t("Không gian tự học", "Independent learning")}{" "}
             <span className="context-slash">/</span>
             <span className="context-detail">
               IELTS Academic · Writing Task 2
             </span>
           </span>
-          <Link
-            href={pathname === "/classroom" ? "/" : "/classroom"}
-            className="flex items-center gap-1.5"
-          >
-            {pathname === "/classroom"
-              ? "Về không gian tự học"
-              : "Không gian giáo viên"}{" "}
-            <ArrowUpRight size={12} />
-          </Link>
         </div>
       </div>
-      {storageError && (
-        <div className="storage-alert" role="alert">
-          <AlertTriangle size={20} />
-          <p>{storageError}</p>
-          <button onClick={() => setSettingsOpen(true)}>Mở cài đặt</button>
-        </div>
-      )}
+      {googleNotice && !settingsOpen && <div className="storage-alert" role="status">
+        <p>{googleNotice}</p>
+        <button onClick={dismissNotice}>{t("Đóng", "Dismiss")}</button>
+      </div>}
       <main id="main-content">
         {ready ? (
           children
@@ -152,7 +169,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             <span className="loading-mark">
               <Feather size={28} />
             </span>
-            <p>Đang mở góc học tập của bạn…</p>
+            <p>{t("Đang mở góc học tập của bạn…", "Opening your learning space…")}</p>
           </div>
         )}
       </main>
@@ -163,17 +180,17 @@ export function AppShell({ children }: { children: ReactNode }) {
               <Feather size={18} />
               BandCraft.
             </Link>
-            <p>Mỗi lần viết, một bước tiến.</p>
+            <p>{t("Mỗi lần viết, một bước tiến.", "Every essay, a step forward.")}</p>
           </div>
           <div className="footer-links">
             <Link href="/guide">
-              <CircleHelp size={14} /> Hướng dẫn rubric
+              <CircleHelp size={14} /> {t("Hướng dẫn rubric", "Rubric guide")}
             </Link>
             <button onClick={() => setSettingsOpen(true)}>
-              <Settings2 size={14} /> Cài đặt & dữ liệu
+              <Settings2 size={14} /> {t("Cài đặt & dữ liệu", "Settings & data")}
             </button>
             <span>
-              <ShieldCheck size={14} /> POC · Không phải điểm thi chính thức
+              <ShieldCheck size={14} /> {t("POC · Không phải điểm thi chính thức", "POC · Not an official exam score")}
             </span>
           </div>
         </div>
@@ -181,6 +198,9 @@ export function AppShell({ children }: { children: ReactNode }) {
       <SettingsDialog
         open={settingsOpen}
         onClose={() => setSettingsOpen(false)}
+        account={account}
+        googleEnabled={googleEnabled}
+        googleNotice={googleNotice}
       />
     </>
   );

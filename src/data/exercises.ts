@@ -1,4 +1,6 @@
-import type { Finding } from "@/domain/models";
+import type { Finding, LevelId } from "@/domain/models";
+import { lessons } from "./lessons";
+
 export const exercises: Record<
   Finding["skill"],
   {
@@ -96,3 +98,7 @@ export const exercises: Record<
       "Write two sentences about community gardens. Use a subordinate or relative clause to explain a benefit, condition or contrast.",
   },
 };
+
+export function exerciseFor(skill: Finding["skill"], level: LevelId) {
+  return { ...exercises[skill], ...lessons[skill][level] };
+}

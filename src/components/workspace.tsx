@@ -1,560 +1,269 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import Link from "next/link";
-import {
-  ArrowLeft,
-  ArrowRight,
-  Play,
-  Pause,
-  Clock3,
-  Check,
-  FileText,
-  Send,
-  ShieldCheck,
-  Maximize2,
-  Minimize2,
-  AlertTriangle,
-  RotateCcw,
-  Download,
-  BookOpen,
-} from "lucide-react";
+import { ArrowRight, AlertTriangle, Shuffle } from "lucide-react";
 import { useLearning } from "./learning-provider";
+import { useLocale } from "./locale";
 import { Badge, Button, Modal, EmptyState } from "./ui";
-import { getPrompt } from "@/data/prompts";
-import { httpEvaluator } from "@/services/http-evaluator";
-import {
-  newDraft,
-  remainingTime,
-  elapsedTime,
-  countWords,
-  paragraphs,
-  formatTime,
-  type Draft,
-  type Submission,
-} from "@/domain/models";
+import { useCatalog } from "./catalog-provider";
+import { useWritingSession } from "./writing-session";
+import { WritingRoom } from "./writing-room";
+import { countWords, formatTime } from "@/domain/models";
+import { useSubmissions } from "./submissions-provider";
+import { AwaitingEssays } from "./grading-status";
+import { EXAM_MINUTES, PRACTICE_MINUTES, type SessionView, type StartInput, type SubmissionView } from "@/domain/writing";
+import { draftBackup, pendingSubmit } from "@/services/writing-storage";
+import { WritingApiError, createSession, fetchOpenSession, requestRandomPrompt, sendSubmission, updateSession } from "@/services/writing-api";
+
+interface Pending { promptId: string; essay?: string; revisionOf?: string }
 
 export function Workspace() {
-  const { state, dispatch, updateDraft, storageError } = useLearning();
+  const { submissions } = useLearning();
+  const { open: loadRecord } = useSubmissions();
+  const { userId, session, setSession } = useWritingSession();
+  const { t } = useLocale();
+  const { getPrompt, prompts } = useCatalog();
   const router = useRouter();
   const search = useSearchParams();
   const requested = search.get("prompt");
   const revision = search.get("revision");
+  const repeated = search.get("repeated") === "1";
   const requestKey = `${requested ?? ""}:${revision ?? ""}`;
   const initialized = useRef("");
-  const [pending, setPending] = useState<{
-    promptId: string;
-    essay?: string;
-    revisionOf?: string;
-  } | null>(null);
-  const [mode, setMode] = useState<Draft["mode"]>("practice");
-  const [minutes, setMinutes] = useState(40);
-  const [now, setNow] = useState(() => Date.now());
-  const [focused, setFocused] = useState(false);
-  const [mobileTab, setMobileTab] = useState("editor");
-  const [submitOpen, setSubmitOpen] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
-  const submitLock = useRef(false);
+  const [load, setLoad] = useState<"loading" | "ready" | "failed">("loading");
+  const [attempt, setAttempt] = useState(0);
+  const [pending, setPending] = useState<Pending | null>(null);
+  const [mode, setMode] = useState<StartInput["mode"]>("practice");
+  const [minutes, setMinutes] = useState<StartInput["minutes"]>(40);
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const draft = state.draft;
-  const prompt = draft ? getPrompt(draft.promptId) : null;
-  const remaining = draft ? remainingTime(draft, now) : 0;
-  const expired = !!draft && remaining === 0;
-  const words = countWords(draft?.essay ?? "");
+  const [restoreOpen, setRestoreOpen] = useState(false);
+  const [submitted, setSubmitted] = useState(false);
+  const offlineMessage = t("Không kết nối được máy chủ. Hãy thử lại.", "Could not reach the server. Please try again.");
+
+  /** Chuyển bài đã nộp sang trang theo dõi chấm. */
+  const accept = useCallback((submission: SubmissionView) => {
+    pendingSubmit.write(userId, null);
+    setSubmitted(true);
+    setSession(null);
+    void loadRecord(submission.id).catch(() => { /* Trang chờ chấm sẽ tải lại. */ });
+    router.replace(`/workspace/grading?id=${submission.id}`);
+  }, [userId, setSession, loadRecord, router]);
+
+  // Đọc phiên từ máy chủ mỗi lần mở phòng viết; gửi lại bài đang nộp dở nếu có.
+  const loading = useRef(false);
   useEffect(() => {
-    if (initialized.current === requestKey) return;
-    initialized.current = requestKey;
-    if (!requested || !getPrompt(requested)) return;
-    const original = revision
-      ? state.submissions.find((s) => s.id === revision)
-      : undefined;
-    if (
-      !draft ||
-      draft.promptId !== requested ||
-      (original && draft.revisionOf !== original.id)
-    )
-      setPending({
-        promptId: requested,
-        essay: original?.essay,
-        revisionOf: original?.id,
-      });
-  }, [requestKey, requested, revision, draft, state.submissions]);
-  useEffect(() => {
-    const tick = window.setInterval(() => setNow(Date.now()), 1000);
-    const visibility = () => setNow(Date.now());
-    document.addEventListener("visibilitychange", visibility);
-    return () => {
-      clearInterval(tick);
-      document.removeEventListener("visibilitychange", visibility);
-    };
-  }, []);
-  const activeExam =
-    draft?.mode === "exam" && draft.deadlineAt !== null && !expired;
-  useEffect(() => {
-    const before = (e: BeforeUnloadEvent) => {
-      if (submitting || storageError) {
-        e.preventDefault();
+    if (loading.current) return;
+    loading.current = true;
+    void (async () => {
+      try {
+        const unsent = pendingSubmit.read(userId);
+        if (unsent) {
+          try {
+            const submission = await sendSubmission(unsent.sessionId, {
+              content: unsent.content, baseVersion: unsent.baseVersion, idempotencyKey: `submit-${unsent.sessionId}`,
+            });
+            draftBackup(userId, unsent.sessionId).clear();
+            return accept(submission);
+          } catch (problem) {
+            if (!(problem instanceof WritingApiError) || problem.status >= 500) throw problem;
+            pendingSubmit.write(userId, null);
+          }
+        }
+        const open = await fetchOpenSession();
+        setSession(open);
+        if (open && open.status !== "expired" && !requested) setRestoreOpen(true);
+        setLoad("ready");
+      } catch {
+        setLoad("failed");
+      } finally {
+        loading.current = false;
       }
-    };
-    window.addEventListener("beforeunload", before);
-    return () => window.removeEventListener("beforeunload", before);
-  }, [submitting, storageError]);
-  function startDraft() {
+    })();
+    // Chỉ chạy khi vào trang hoặc khi bấm thử lại.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [attempt]);
+
+  useEffect(() => {
+    if (load !== "ready" || initialized.current === requestKey) return;
+    initialized.current = requestKey;
+    setError("");
+    if (!requested || !getPrompt(requested)?.available) return setPending(null);
+    const original = revision ? submissions.find((s) => s.id === revision) : undefined;
+    const current = session && session.promptCode === requested && (!original || session.revisionOf === original.id);
+    setPending(current ? null : { promptId: requested, essay: original?.essay, revisionOf: original?.id });
+  }, [load, requestKey, requested, revision, session, submissions, getPrompt]);
+
+  async function start() {
     if (!pending) return;
-    dispatch({
-      type: "draft/start",
-      draft: newDraft(
-        pending.promptId,
-        mode,
-        mode === "exam" ? 40 : minutes,
-        pending.essay,
-        pending.revisionOf,
-      ),
-    });
-    setPending(null);
+    setBusy(true);
     setError("");
-    router.replace("/workspace");
-  }
-  function exportEssay() {
-    if (!draft) return;
-    const blob = new Blob(
-      [`${prompt?.text}\n${prompt?.instruction}\n\n${draft.essay}`],
-      { type: "text/plain;charset=utf-8" },
-    );
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `bandcraft-${draft.promptId}.txt`;
-    a.click();
-    URL.revokeObjectURL(url);
-  }
-  async function submit() {
-    if (!draft || submitLock.current) return;
-    submitLock.current = true;
-    setSubmitting(true);
-    setError("");
-    // Freeze the submitted text; the exam clock continues on connection failures.
-    const snapshot = { ...draft };
-    const elapsedSeconds = elapsedTime(snapshot);
     try {
-      const evaluation = await httpEvaluator.evaluate(
-        snapshot.essay,
-        snapshot.promptId,
-      );
-      const submission: Submission = {
-        id: crypto.randomUUID(),
-        promptId: snapshot.promptId,
-        essay: snapshot.essay,
-        createdAt: new Date().toISOString(),
-        elapsedSeconds,
-        mode: snapshot.mode,
-        evaluation,
-        revisionOf: snapshot.revisionOf,
-        isDemo: false,
-      };
-      const saved = dispatch({ type: "submission/record", submission, snapshot });
-      if (!saved)
-        throw new Error(
-          "Chưa lưu được bài nộp. Bản nháp vẫn được giữ; hãy xuất bản sao hoặc thử lại.",
-        );
-      router.push(`/reports/${submission.id}`);
-    } catch (e) {
-      setError(
-        e instanceof Error
-          ? e.message
-          : "Có lỗi kết nối. Bản nháp vẫn được giữ.",
-      );
-      setSubmitting(false);
-      submitLock.current = false;
+      const created = await createSession({
+        promptCode: pending.promptId,
+        mode,
+        minutes: mode === "exam" ? EXAM_MINUTES : minutes,
+        initialContent: pending.essay,
+        revisionOf: pending.revisionOf,
+        replaceSessionId: session?.id,
+      });
+      if (session) draftBackup(userId, session.id).clear();
+      setSession(created);
+      setPending(null);
+      setRestoreOpen(false);
+      router.replace("/workspace");
+    } catch (problem) {
+      // Có phiên mở từ thiết bị khác: hiện phiên đó để học viên chọn lại.
+      if (problem instanceof WritingApiError && problem.session) setSession(problem.session);
+      setError(problem instanceof WritingApiError ? problem.message : offlineMessage);
+    } finally {
+      setBusy(false);
     }
   }
-  if (!draft && !pending)
+  async function otherPrompt() {
+    if (!pending) return;
+    setBusy(true);
+    setError("");
+    try {
+      const picked = await requestRandomPrompt(prompts.map((p) => p.id).filter((id) => id !== pending.promptId));
+      router.replace(`/workspace?prompt=${picked.code}${picked.repeated ? "&repeated=1" : ""}`);
+    } catch (problem) {
+      setError(problem instanceof WritingApiError ? problem.message : offlineMessage);
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function abandonOpen() {
+    if (!session) return;
+    setBusy(true);
+    setError("");
+    try {
+      await updateSession(session.id, "abandon");
+      draftBackup(userId, session.id).clear();
+      setSession(null);
+      setRestoreOpen(false);
+      router.push("/library");
+    } catch (problem) {
+      setError(problem instanceof WritingApiError ? problem.message : offlineMessage);
+    } finally {
+      setBusy(false);
+    }
+  }
+  const left = useCallback(() => {
+    setSession(null);
+    router.push("/library");
+  }, [setSession, router]);
+  const replaced = useCallback((latest: SessionView | null) => {
+    setSession(latest);
+    setError(t("Bài này đã được nộp hoặc bỏ ở thiết bị khác.", "This essay was submitted or abandoned on another device."));
+  }, [setSession, t]);
+
+  if (load === "failed")
     return (
       <div className="container page-body">
-        <div className="panel">
-          <EmptyState
-            title={
-              requested && !getPrompt(requested)
-                ? "Đề này không có trong thư viện"
-                : "Một trang giấy mới đang chờ bạn"
-            }
-            description="Chọn một đề trong thư viện để mở phòng viết. Bản nháp sẽ được lưu tự động trên trình duyệt này."
-            href="/library"
-            label="Khám phá thư viện đề"
-          />
+        <div className="panel p-6">
+          <p className="inline-warning" role="alert">{t("Chưa mở được phòng viết vì không kết nối được máy chủ.", "The writing room could not reach the server.")}</p>
+          <Button className="mt-4" onClick={() => { setLoad("loading"); setAttempt((value) => value + 1); }}>{t("Thử lại", "Retry")}</Button>
         </div>
       </div>
     );
+  if (load === "loading" || submitted)
+    return <div className="container loading-screen" role="status">{t("Đang mở phiên viết…", "Opening your writing session…")}</div>;
+
+  const prompt = session ? getPrompt(session.promptCode) : undefined;
+  const pendingPrompt = pending ? getPrompt(pending.promptId) : undefined;
+  const openWords = countWords(session ? draftBackup(userId, session.id).read()?.content ?? session.content : "");
   return (
-    <div className={`workspace-page ${focused ? "focus-mode" : ""}`}>
-      {draft && prompt && (
-        <>
-          <div className="container workspace-topbar">
-            <div className="flex items-center gap-3">
-              <Link
-                href="/library"
-                className="icon-button"
-                aria-label="Về thư viện"
-              >
-                <ArrowLeft size={19} />
-              </Link>
-              <div>
-                <span className="eyebrow">PHÒNG VIẾT CỦA BẠN</span>
-                <h1>{prompt.title}</h1>
-              </div>
-            </div>
-            <div className="flex items-center gap-2">
-              <Badge tone={draft.mode === "exam" ? "amber" : "green"}>
-                {draft.mode === "exam" ? "Thi thử · 40 phút" : "Tự luyện"}
-              </Badge>
-              <button
-                className="icon-button"
-                onClick={exportEssay}
-                aria-label="Tải bản nháp"
-              >
-                <Download size={18} />
-              </button>
-              <button
-                className="icon-button"
-                onClick={() => setFocused((v) => !v)}
-                aria-label={
-                  focused ? "Thoát chế độ tập trung" : "Chế độ tập trung"
-                }
-              >
-                {focused ? <Minimize2 size={18} /> : <Maximize2 size={18} />}
-              </button>
-            </div>
+    <>
+      {session && prompt ? (
+        <WritingRoom
+          key={session.id}
+          session={session}
+          prompt={prompt}
+          onSubmitted={accept}
+          onLeft={left}
+          onReplaced={replaced}
+        />
+      ) : !pending && (
+        <div className="container page-body">
+          <div className="panel">
+            <EmptyState
+              title={requested && !getPrompt(requested)?.available
+                ? t("Đề này không có trong thư viện", "This prompt is not in the library")
+                : t("Một trang giấy mới đang chờ bạn", "A blank page is waiting for you")}
+              description={t("Chọn một đề trong thư viện để mở phòng viết. Bản nháp được tự lưu vào tài khoản của bạn.", "Choose a prompt to open the writing room. Drafts are saved to your account automatically.")}
+              href="/library"
+              label={t("Khám phá thư viện đề", "Browse the prompt library")}
+            />
           </div>
-          <div className="container">
-            <div className="workspace-mobile-tabs segmented">
-              <button
-                className={mobileTab === "prompt" ? "selected" : ""}
-                onClick={() => setMobileTab("prompt")}
-              >
-                Đề bài
-              </button>
-              <button
-                className={mobileTab === "editor" ? "selected" : ""}
-                onClick={() => setMobileTab("editor")}
-              >
-                Bài viết
-              </button>
-            </div>
-            <div className="workspace-grid">
-              <aside
-                className={`prompt-pane ${mobileTab === "prompt" ? "mobile-visible" : ""}`}
-              >
-                <div className="pane-label">
-                  <BookOpen size={15} /> YOUR TASK <Badge>{prompt.type}</Badge>
-                </div>
-                <div className="prompt-pane-body">
-                  <Badge tone="green">{prompt.topic}</Badge>
-                  <p className="exam-prompt essay-font" lang="en">
-                    {prompt.text}
-                  </p>
-                  <p className="exam-instruction" lang="en">
-                    {prompt.instruction}
-                  </p>
-                  <div className="prompt-rules" lang="en">
-                    <p>
-                      Give reasons for your answer and include any relevant
-                      examples from your own knowledge or experience.
-                    </p>
-                    <strong>Write at least 250 words.</strong>
-                  </div>
-                  <div className="timer-card">
-                    <div className="flex items-center justify-between">
-                      <span className="micro-label">
-                        {expired ? "ĐÃ HẾT GIỜ" : "THỜI GIAN CÒN LẠI"}
-                      </span>
-                      <Clock3 size={17} />
-                    </div>
-                    <div
-                      className={`timer-digits ${remaining <= 300 ? "amber-text" : ""}`}
-                      role="timer"
-                      aria-label="Thời gian còn lại"
-                    >
-                      {formatTime(remaining)}
-                    </div>
-                    {!expired ? (
-                      <Button
-                        variant="secondary"
-                        className="w-full"
-                        disabled={activeExam}
-                        onClick={() => {
-                          const timestamp = Date.now();
-                          dispatch({
-                            type:
-                              draft.deadlineAt === null
-                                ? "timer/start"
-                                : "timer/pause",
-                            now: timestamp,
-                          });
-                          setNow(timestamp);
-                        }}
-                      >
-                        {draft.deadlineAt ? (
-                          <Pause size={15} />
-                        ) : (
-                          <Play size={15} />
-                        )}
-                        {activeExam
-                          ? "Đang thi · Không tạm dừng"
-                          : draft.deadlineAt
-                            ? "Tạm dừng"
-                            : "Bắt đầu đồng hồ"}
-                      </Button>
-                    ) : (
-                      <Button
-                        variant="secondary"
-                        className="w-full"
-                        disabled={draft.durationMinutes >= 120}
-                        onClick={() =>
-                          dispatch({
-                            type: "timer/extend",
-                            updatedAt: new Date().toISOString(),
-                          })
-                        }
-                      >
-                        <RotateCcw size={15} /> Luyện thêm 10 phút
-                      </Button>
-                    )}
-                    <p>
-                      {draft.mode === "exam"
-                        ? "Đồng hồ thi thử tiếp tục chạy khi rời trang. Bắt đầu rồi sẽ không thể tạm dừng."
-                        : "Tự luyện theo nhịp của bạn. Bạn có thể tạm dừng đồng hồ."}
-                    </p>
-                  </div>
-                  <div className="notice">
-                    <ShieldCheck size={17} />
-                    <p>
-                      {draft.mode === "exam"
-                        ? "Trong khi thi thử, không có gợi ý sửa bài. Hãy thể hiện khả năng của riêng bạn."
-                        : "Bài viết là của bạn. Bản POC không tự sửa hay viết thay nội dung."}
-                    </p>
-                  </div>
-                  <p className="source-note">
-                    {prompt.source} · v{prompt.version}
-                  </p>
-                </div>
-              </aside>
-              <section
-                className={`editor-pane ${mobileTab === "editor" ? "mobile-visible" : ""}`}
-              >
-                <div className="editor-toolbar">
-                  <span className="flex items-center gap-2">
-                    <FileText size={16} />
-                    {draft.revisionOf
-                      ? "Bản tự sửa của bạn"
-                      : "Bài viết của bạn"}
-                  </span>
-                  <span
-                    className={`save-status ${storageError ? "amber-text" : ""}`}
-                    role="status"
-                  >
-                    {storageError ? (
-                      <AlertTriangle size={13} />
-                    ) : (
-                      <Check size={13} />
-                    )}
-                    {storageError
-                      ? "Chưa lưu trên thiết bị"
-                      : "Đã lưu trên thiết bị"}
-                  </span>
-                </div>
-                <div className="editor-page">
-                  <span className="editor-page-label">
-                    YOUR WORDS. YOUR PERSPECTIVE.
-                  </span>
-                  <textarea
-                    lang="en"
-                    aria-label="Nội dung bài viết tiếng Anh"
-                    placeholder={
-                      draft.mode === "exam" && draft.deadlineAt === null
-                        ? "Start the timer to begin your timed essay…"
-                        : "Start with your perspective. Let your ideas take shape here…"
-                    }
-                    className="essay-editor essay-font"
-                    value={draft.essay}
-                    readOnly={
-                      submitting ||
-                      expired ||
-                      (draft.mode === "exam" && draft.deadlineAt === null)
-                    }
-                    maxLength={40000}
-                    spellCheck={draft.mode !== "exam"}
-                    autoCorrect={draft.mode === "exam" ? "off" : "on"}
-                    autoCapitalize="off"
-                    onChange={(e) => updateDraft({ essay: e.target.value })}
-                  />
-                  <div className="editor-bottom-line" />
-                </div>
-                {expired && (
-                  <div className="inline-warning" role="alert">
-                    <Clock3 size={16} /> Đã hết giờ. Nộp bản hiện tại hoặc chọn
-                    “Luyện thêm 10 phút” để tiếp tục ở chế độ tự luyện.
-                  </div>
-                )}
-                <div className="editor-footer">
-                  <div className="flex items-center flex-wrap gap-4">
-                    <span className={words >= 250 ? "green-text" : "muted"}>
-                      <strong>{words}</strong> / 250 từ
-                    </span>
-                    <span className="muted">
-                      {paragraphs(draft.essay).length} đoạn
-                    </span>
-                    <span className="muted text-xs">
-                      Ctrl / ⌘ + Z để hoàn tác
-                    </span>
-                  </div>
-                  <Button
-                    onClick={() => setSubmitOpen(true)}
-                    disabled={submitting || words < 10}
-                  >
-                    <Send size={15} /> Nộp bài
-                  </Button>
-                </div>
-                <div className="word-progress">
-                  <span
-                    style={{ width: `${Math.min(100, (words / 250) * 100)}%` }}
-                  />
-                </div>
-              </section>
-            </div>
-          </div>
-        </>
+          <AwaitingEssays />
+        </div>
       )}
+      {error && !pending && !restoreOpen && <p className="container inline-warning" role="alert">{error}</p>}
+      <Modal open={restoreOpen && !pending && !!session} onClose={() => setRestoreOpen(false)} title={t("Tiếp tục bài đang viết?", "Continue your draft?")}>
+        <p>{prompt?.title} · {openWords} {t("từ", "words")} · {formatTime(session?.remainingSeconds ?? 0)} {t("còn lại", "remaining")}</p>
+        <p className="muted mt-3">{t("Bản nháp được lưu trong tài khoản, bạn có thể viết tiếp trên thiết bị khác.", "The draft is saved to your account, so you can continue on another device.")}</p>
+        {error && <p role="alert" className="inline-warning mt-4">{error}</p>}
+        <div className="flex justify-end flex-wrap gap-3 mt-6">
+          <Button variant="secondary" disabled={busy} onClick={abandonOpen}>{t("Bỏ phiên", "Abandon session")}</Button>
+          <Button onClick={() => setRestoreOpen(false)}>{t("Tiếp tục viết", "Continue writing")}</Button>
+        </div>
+      </Modal>
       <Modal
         open={!!pending}
         onClose={() => {
           setPending(null);
-          if (!draft) router.replace("/library");
-          else router.replace("/workspace");
+          router.replace(session ? "/workspace" : "/library");
         }}
-        title={
-          pending?.revisionOf
-            ? "Tự viết lại, theo cách của bạn"
-            : "Sẵn sàng cho một bài viết mới?"
-        }
+        title={pending?.revisionOf ? t("Tự viết lại, theo cách của bạn", "Revise in your own words") : t("Sẵn sàng cho một bài viết mới?", "Ready for a new essay?")}
       >
-        {draft && (
+        {session && (
           <div className="inline-warning mb-5">
             <AlertTriangle size={18} />
-            <p>
-              Bạn có một bản nháp ({countWords(draft.essay)} từ). Bắt đầu sẽ
-              thay thế bản nháp này. Hãy quay lại và tải bản nháp nếu cần giữ.
-            </p>
+            <div>
+              <p>{t(
+                `Bạn đang có một bài viết dở (${prompt?.title ?? session.promptCode}, ${openWords} từ). Bắt đầu bài mới sẽ bỏ phiên đó; bản nháp vẫn được lưu nhưng không mở lại được.`,
+                `You have an unfinished essay (${prompt?.title ?? session.promptCode}, ${openWords} words). Starting a new one abandons it; the draft is kept but cannot be reopened.`,
+              )}</p>
+              <Button variant="secondary" className="mt-3" onClick={() => { setPending(null); router.replace("/workspace"); }}>{t("Tiếp tục bài đang viết", "Continue the current essay")}</Button>
+            </div>
           </div>
         )}
-        <Badge tone="green">
-          {pending ? getPrompt(pending.promptId)?.topic : "Task 2"}
-        </Badge>
-        <h3 className="mt-3 mb-5">
-          {pending ? getPrompt(pending.promptId)?.title : ""}
-        </h3>
-        <fieldset>
-          <legend className="field-label">Bạn muốn luyện theo cách nào?</legend>
+        {repeated && <p className="notice mb-4" role="status">{t("Bạn vừa gặp hết các đề phù hợp, đây là đề lâu nhất bạn chưa gặp lại.", "You have seen all matching prompts recently; this is the one you saw longest ago.")}</p>}
+        <Badge tone="green">{pendingPrompt?.topic ?? "Task 2"}</Badge>
+        <h3 className="mt-3">{pendingPrompt?.title}</h3>
+        <p className="muted mt-2" lang="en">{pendingPrompt?.text}</p>
+        {!pending?.revisionOf && prompts.length > 1 && <Button variant="ghost" className="mt-2 mb-3" disabled={busy} onClick={otherPrompt}><Shuffle size={15} /> {t("Đề khác", "Another prompt")}</Button>}
+        <fieldset className="mt-3">
+          <legend className="field-label">{t("Bạn muốn luyện theo cách nào?", "How would you like to practise?")}</legend>
           <div className="mode-options">
             <label className={mode === "practice" ? "selected" : ""}>
-              <input
-                type="radio"
-                name="mode"
-                value="practice"
-                checked={mode === "practice"}
-                onChange={() => setMode("practice")}
-              />
-              <strong>Tự luyện</strong>
-              <span>Có thể tạm dừng, tự chọn thời gian.</span>
+              <input type="radio" name="mode" value="practice" checked={mode === "practice"} onChange={() => setMode("practice")} />
+              <strong>{t("Tự luyện", "Practice")}</strong>
+              <span>{t("Có thể tạm dừng, tự chọn thời gian.", "Pause and choose your own duration.")}</span>
             </label>
             <label className={mode === "exam" ? "selected" : ""}>
-              <input
-                type="radio"
-                name="mode"
-                value="exam"
-                checked={mode === "exam"}
-                onChange={() => setMode("exam")}
-              />
-              <strong>Thi thử</strong>
-              <span>40 phút, không tạm dừng khi bắt đầu.</span>
+              <input type="radio" name="mode" value="exam" checked={mode === "exam"} onChange={() => setMode("exam")} />
+              <strong>{t("Thi thử", "Mock test")}</strong>
+              <span>{t("40 phút, không tạm dừng.", "40 minutes, no pause.")}</span>
             </label>
           </div>
         </fieldset>
         {mode === "practice" && (
           <div className="mt-4">
-            <label htmlFor="duration" className="field-label">
-              Thời lượng
-            </label>
-            <select
-              id="duration"
-              className="input"
-              value={minutes}
-              onChange={(e) => setMinutes(Number(e.target.value))}
-            >
-              {[20, 40, 60].map((m) => (
-                <option key={m} value={m}>
-                  {m} phút
-                </option>
-              ))}
+            <label htmlFor="duration" className="field-label">{t("Thời lượng", "Duration")}</label>
+            <select id="duration" className="input" value={minutes} onChange={(e) => setMinutes(Number(e.target.value) as StartInput["minutes"])}>
+              {PRACTICE_MINUTES.map((m) => <option key={m} value={m}>{m} {t("phút", "minutes")}</option>)}
             </select>
           </div>
         )}
-        <p className="muted text-sm my-5">
-          Bạn chủ động bắt đầu đồng hồ sau khi mở đề. Dữ liệu được lưu trong
-          trình duyệt này.
-        </p>
-        <Button onClick={startDraft} className="w-full">
-          Mở trang viết <ArrowRight size={16} />
+        <p className="muted text-sm my-5">{t("Đồng hồ bắt đầu chạy ngay khi bạn bấm Bắt đầu viết.", "The timer starts as soon as you choose Start writing.")}</p>
+        <Button onClick={start} className="w-full" disabled={busy}>
+          {session ? t("Bỏ bài cũ và bắt đầu bài mới", "Abandon the old essay and start") : t("Bắt đầu viết", "Start writing")} <ArrowRight size={16} />
         </Button>
+        {error && <p role="alert" className="inline-warning mt-4">{error}</p>}
       </Modal>
-      <Modal
-        open={submitOpen}
-        onClose={() => {
-          if (!submitting) setSubmitOpen(false);
-        }}
-        title="Lưu bài & xem điều cần luyện"
-      >
-        <div className="submit-summary">
-          <FileText size={25} />
-          <strong>{words} từ</strong>
-          <span>
-            {paragraphs(draft?.essay ?? "").length} đoạn ·{" "}
-            {draft ? Math.ceil(elapsedTime(draft) / 60) : 0} phút đã dùng
-          </span>
-        </div>
-        {words < 250 && (
-          <div className="inline-warning mb-4">
-            <AlertTriangle size={17} />
-            <p>
-              Bài viết đang dưới 250 từ. Bạn vẫn có thể lưu và luyện tiếp, hoặc
-              quay lại để phát triển thêm ý.
-            </p>
-          </div>
-        )}
-        <p className="muted">
-          Bài nộp được giữ thành một phiên bản riêng. Bản POC thực hiện kiểm tra
-          cơ bản và gợi ý tự rà soát,{" "}
-          <strong>chưa chấm band hoặc gọi AI.</strong>
-        </p>
-        {error && (
-          <p className="inline-warning mt-4" role="alert">
-            {error}
-          </p>
-        )}
-        <div className="flex justify-end gap-3 mt-6">
-          <Button
-            variant="secondary"
-            disabled={submitting}
-            onClick={() => setSubmitOpen(false)}
-          >
-            Viết tiếp
-          </Button>
-          <Button disabled={submitting || words < 10} onClick={submit}>
-            {submitting ? "Đang lưu & kiểm tra…" : "Lưu & xem phản hồi"}
-            <ArrowRight size={16} />
-          </Button>
-        </div>
-      </Modal>
-    </div>
+    </>
   );
 }

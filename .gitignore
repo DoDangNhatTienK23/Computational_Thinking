@@ -10,6 +10,9 @@ next-env.d.ts
 .artifacts/
 tmp/
 *.log
-tests
+__pycache__/
 .codex
 docs
+# Tài liệu dự án để ở kho chung, không đưa lên git.
+Project/
+.vercel
