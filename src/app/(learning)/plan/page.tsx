@@ -1,83 +1,123 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowRight, Check, Clock3, Info, PenLine, RotateCcw } from "lucide-react";
+import { useCatalog } from "@/components/catalog-provider";
 import { useLearning } from "@/components/learning-provider";
 import { useLocale } from "@/components/locale";
-import { useWritingSession } from "@/components/writing-session";
 import { Badge, Button, PageIntro } from "@/components/ui";
-import { useCatalog } from "@/components/catalog-provider";
+import { useWritingSession } from "@/components/writing-session";
 import { criteria, levels } from "@/domain/models";
-import { practiceLevel } from "@/domain/level";
-import { activityStatus, buildWeeklyPlan, practiceFindings, weekStart } from "@/domain/roadmap";
+import { isOpen } from "@/domain/practice";
+import type { PlanActivity, Roadmap } from "@/domain/roadmap";
+import { fetchRoadmap, refreshRoadmap } from "@/services/practice-api";
 
-export default function Plan() {
-  const { state, dispatch, ready, storageError } = useLearning();
+export default function PlanPage() {
+  const { profile, attempts, refreshPractice } = useLearning();
   const { t } = useLocale();
   const { session: writing } = useWritingSession();
-  const { getPrompt, getExercise, exerciseTitle } = useCatalog();
-  const [currentWeek] = useState(() => weekStart());
-  const [selectedWeek, setSelectedWeek] = useState(currentWeek);
-  useEffect(() => {
-    if (ready && !state.roadmapPlans[currentWeek]) dispatch({ type: "roadmap/create", week: currentWeek });
-  }, [currentWeek, state.roadmapPlans, dispatch, ready]);
-  const plan = state.roadmapPlans[selectedWeek] ?? buildWeeklyPlan(state, selectedWeek);
-  const source = state.submissions.find((submission) => submission.id === plan.sourceSubmissionId);
-  const weeks = [...new Set([currentWeek, ...Object.keys(state.roadmapPlans)])].sort().reverse();
-  const statusLabels = { pending: t("Chưa làm", "To do"), done: t("Đã làm", "Done"), saved: t("Đã lưu", "Saved"), skipped: t("Bỏ qua", "Skipped") };
-  const saved = Object.entries(state.practiceStatuses).filter(([, status]) => status === "saved").flatMap(([key]) => {
-    for (const submission of state.submissions) {
-      const finding = practiceFindings(submission).find((f) => `${submission.id}:${f.id}` === key);
-      if (finding) return [{ key, submission, finding }];
+  const { getPrompt } = useCatalog();
+  const [roadmap, setRoadmap] = useState<Roadmap | null>(null);
+  const [week, setWeek] = useState("current");
+  const [failed, setFailed] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  const load = useCallback(async (request: () => Promise<Roadmap>) => {
+    setBusy(true);
+    setFailed(false);
+    try {
+      setRoadmap(await request());
+    } catch {
+      setFailed(true);
+    } finally {
+      setBusy(false);
     }
-    return [];
-  });
+  }, []);
+  useEffect(() => { void load(() => fetchRoadmap(week)); }, [week, load]);
+  // Gợi ý bài luyện có thể vừa được tạo.
+  useEffect(() => { void refreshPractice().catch(() => {}); }, [refreshPractice]);
+
+  const statusLabels = { pending: t("Chưa làm", "To do"), done: t("Đã làm", "Done"), saved: t("Đã lưu", "Saved"), skipped: t("Bỏ qua", "Skipped") };
+  const saved = attempts.filter((attempt) => attempt.status === "saved" && attempt.content);
+  const plan = roadmap?.plan;
+  const isCurrent = !!plan && plan.week === roadmap?.currentWeek;
+
+  function describe(activity: PlanActivity) {
+    if (activity.type === "guide") return { title: t("Hiểu bốn tiêu chí chấm", "Understand the four criteria"), href: "/guide", minutes: 5 };
+    if (activity.type === "write") {
+      const prompt = activity.promptCode ? getPrompt(activity.promptCode) : undefined;
+      const usable = prompt?.available ? prompt : undefined;
+      return {
+        title: usable ? `${t("Viết bài", "Write")}: ${usable.title}` : t("Viết một bài Task 2", "Write a Task 2 essay"),
+        href: writing ? "/workspace" : usable ? `/workspace?prompt=${usable.id}` : "/library",
+        minutes: 40,
+      };
+    }
+    const practice = activity.practice;
+    const existing = attempts.find((attempt) => attempt.id === activity.attemptId);
+    // Hoạt động đã xong mở lần làm đã lưu; chưa xong mở lần đang chờ.
+    const reuse = existing && (activity.status === "done" || isOpen(existing.status)) ? existing.id : null;
+    const href = reuse ? `/practice?attempt=${reuse}`
+      : !practice?.available ? null
+      : activity.feedbackId ? `/practice?feedback=${activity.feedbackId}` : `/practice?item=${practice.itemId}`;
+    return { title: practice?.title ?? t("Bài luyện không còn khả dụng", "Practice is no longer available"), href, minutes: practice?.minutes ?? 5 };
+  }
+
   return (
     <div className="container page-body">
       <PageIntro eyebrow={t("KẾ HOẠCH LUYỆN TẬP", "YOUR PRACTICE PLAN")} title={t("Lộ trình tuần của bạn", "Your weekly learning plan")} description={t("Chọn hoạt động phù hợp từ bài viết và các điểm cần tự rà soát. Hoàn thành bài luyện chưa đồng nghĩa đã thành thạo kỹ năng.", "Choose activities from your writing and feedback. Completing practice does not prove skill mastery.")} />
-      <div className="filter-bar">
+      {failed && <div className="panel p-6 mb-5">
+        <p className="inline-warning" role="alert">{t("Chưa tải được lộ trình. Bài luyện đã lưu vẫn mở được ở bên dưới.", "The plan could not be loaded. Saved practice is still available below.")}</p>
+        <Button className="mt-4" disabled={busy} onClick={() => void load(() => fetchRoadmap(week))}>{t("Thử lại", "Retry")}</Button>
+      </div>}
+      {!roadmap && !failed && <p className="muted" role="status">{t("Đang tải lộ trình…", "Loading your plan…")}</p>}
+      {roadmap && <div className="filter-bar">
         <label htmlFor="plan-week">{t("Tuần bắt đầu", "Week beginning")}</label>
-        <select id="plan-week" className="input filter-select" value={selectedWeek} onChange={(e) => setSelectedWeek(e.target.value)}>{weeks.map((week) => <option key={week} value={week}>{week}{week === currentWeek ? t(" · Tuần này", " · This week") : ""}</option>)}</select>
-        <Badge tone="green">{t("Mục tiêu", "Target")} {plan.targetBand.toFixed(1)}</Badge>
-        {selectedWeek === currentWeek && <Button variant="secondary" onClick={() => dispatch({ type: "roadmap/create", week: currentWeek, regenerate: true })}><RotateCcw size={15} />{t("Cập nhật kế hoạch", "Update plan")}</Button>}
-      </div>
-      {source && <p className="mb-5">{t("Lộ trình dựa trên bài", "Plan based on the essay")} <Link className="text-link" href={`/reports/${source.id}`}>{getPrompt(source.promptId)?.title ?? t("Xem báo cáo", "View report")}</Link></p>}
-      {source && !plan.activities.some((activity) => activity.kind === "practice" && activity.submissionId === source.id) && <p className="inline-warning mb-5">{t("Báo cáo này chưa có điểm cụ thể để chọn bài luyện. Bạn có thể viết một bài mới để lấy thêm phản hồi.", "This report has no specific practice points yet. Write another essay to get more feedback.")}</p>}
-      {plan.targetBand !== state.profile.targetBand && selectedWeek === currentWeek && <p className="inline-warning mb-5" role="status">{t("Bạn đã đổi band mục tiêu. Cập nhật kế hoạch để dùng mục tiêu mới; hoạt động đã hoàn thành vẫn được giữ.", "Your target changed. Update the plan to use it; completed activities will be kept.")}</p>}
-      {storageError && <p className="inline-warning mb-5" role="alert">{storageError}</p>}
+        <select id="plan-week" className="input filter-select" value={plan?.week ?? roadmap.currentWeek} onChange={(e) => setWeek(e.target.value)}>
+          {roadmap.weeks.map((item) => <option key={item} value={item}>{item}{item === roadmap.currentWeek ? t(" · Tuần này", " · This week") : ""}</option>)}
+        </select>
+        {plan?.targetBand != null && <Badge tone="green">{t("Mục tiêu", "Target")} {plan.targetBand.toFixed(1)}</Badge>}
+        {isCurrent && <Button variant="secondary" disabled={busy} onClick={() => void load(() => refreshRoadmap())}><RotateCcw size={15} />{t("Cập nhật kế hoạch", "Update plan")}</Button>}
+      </div>}
+      {plan?.sourceSubmissionId && <p className="mb-5">{t("Lộ trình dựa trên", "Plan based on")} <Link className="text-link" href={`/reports/${plan.sourceSubmissionId}`}>{t("báo cáo này", "this report")}</Link></p>}
+      {isCurrent && plan.targetBand !== null && plan.targetBand !== profile.targetBand && <p className="inline-warning mb-5" role="status">{t("Bạn đã đổi band mục tiêu. Cập nhật kế hoạch để dùng mục tiêu mới; hoạt động đã hoàn thành vẫn được giữ.", "Your target changed. Update the plan to use it; completed activities will be kept.")}</p>}
       <div className="plan-layout">
         <section className="plan-steps" aria-label={t("Hoạt động trong tuần", "Weekly activities")}>
-          {plan.activities.map((activity, i) => {
-            const submission = state.submissions.find((s) => s.id === activity.submissionId);
-            const finding = submission && practiceFindings(submission).find((f) => f.id === activity.findingId);
-            const practice = submission && finding ? practiceLevel(state, submission, finding) : undefined;
-            const level = activity.level ?? practice?.level;
-            const focus = finding && level && !finding.suggestion ? finding.action || getExercise(finding.skill, level)?.focus[0] : undefined;
-            const criterion = finding ? criteria[finding.criterion] : undefined;
-            const band = finding ? submission?.evaluation.scores[finding.criterion] : undefined;
-            const unavailable = activity.kind === "practice" && !finding;
-            const status = activityStatus(state, activity, selectedWeek);
-            const title = activity.kind === "write" ? t("Viết một bài Task 2", "Write a Task 2 essay") : activity.kind === "guide" ? t("Hiểu bốn tiêu chí chấm", "Understand the four criteria") : finding ? t(exerciseTitle(finding.skill) ?? `Luyện ${finding.criterion}`, `Practice ${finding.criterion}`) : t("Bài luyện không còn khả dụng", "Practice is no longer available");
-            const href = activity.kind === "write" ? writing ? "/workspace" : "/library" : activity.kind === "guide" ? "/guide" : `/practice?${new URLSearchParams({ submission: activity.submissionId ?? "", finding: activity.findingId ?? "", week: selectedWeek })}`;
-            return <article className={`plan-step panel ${status === "done" ? "done" : ""}`} key={activity.id}>
-              <div className="plan-number">{status === "done" ? <Check size={21} /> : String(i + 1).padStart(2, "0")}</div>
+          {plan?.activities.map((activity, i) => {
+            const { title, href, minutes } = describe(activity);
+            const done = activity.status === "done";
+            return <article className={`plan-step panel ${done ? "done" : ""}`} key={activity.id}>
+              <div className="plan-number">{done ? <Check size={21} /> : String(i + 1).padStart(2, "0")}</div>
               <div className="plan-step-content">
-                <div className="flex items-center flex-wrap gap-3 mb-3"><Badge tone={status === "done" ? "green" : "neutral"}>{statusLabels[status]}</Badge>{level && <Badge>{t(`Mức ${levels[level].name}`, `${levels[level].nameEn} level`)}</Badge>}<span className="text-xs muted flex gap-1 items-center"><Clock3 size={13} />{activity.kind === "write" ? t("40 phút", "40 minutes") : t("Khoảng 5 phút", "About 5 minutes")}</span></div>
+                <div className="flex items-center flex-wrap gap-3 mb-3">
+                  <Badge tone={done ? "green" : "neutral"}>{statusLabels[activity.status]}</Badge>
+                  {activity.practice && <Badge>{criteria[activity.practice.criterion].short}</Badge>}
+                  {activity.level && <Badge>{t(`Mức ${levels[activity.level].name}`, `${levels[activity.level].nameEn} level`)}</Badge>}
+                  <span className="text-xs muted flex gap-1 items-center"><Clock3 size={13} />{t(`Khoảng ${minutes} phút`, `About ${minutes} minutes`)}</span>
+                </div>
                 <h2>{title}</h2>
-                <p className="step-reason"><Info size={15} />{finding && criterion ? <span>{t(criterion.short, criterion.name)}{finding.title === criterion.short ? "" : ` · ${finding.title}`}{finding.paragraph ? ` · ${t("Đoạn", "Paragraph")} ${finding.paragraph}` : ""}</span> : t("Tạo điểm bắt đầu cho chu kỳ viết, đọc phản hồi, luyện và áp dụng lại.", "Start a cycle of writing, feedback, practice and application.")}</p>
-                {finding?.suggestion && <p className="mb-2 text-sm" lang="en">{finding.evidence} → <strong>{finding.suggestion}</strong></p>}
-                {finding && !finding.evidence && band != null && <p className="mb-2 text-sm">Band {band.toFixed(1)} · {t("Mục tiêu", "Target")} {plan.targetBand.toFixed(1)}</p>}
-                {focus && <p className="mb-2 text-sm">{t("Trọng tâm", "Focus")} · {focus}</p>}
-                {!unavailable && <Link className="text-link" href={href}>{status === "done" ? t("Xem lại", "Review") : t("Bắt đầu hoạt động", "Start activity")}<ArrowRight size={15} /></Link>}
+                {activity.reason && <p className="step-reason"><Info size={15} /><span>{activity.reason}</span></p>}
+                {href && <Link className="text-link" href={href}>{done ? t("Xem lại", "Review") : t("Bắt đầu hoạt động", "Start activity")}<ArrowRight size={15} /></Link>}
               </div>
               <PenLine className="plan-step-icon" size={22} />
             </article>;
           })}
         </section>
         <aside className="plan-aside">
-          <div className="plan-goal"><span className="eyebrow">{t("MỤC TIÊU TUẦN", "WEEKLY GOAL")}</span><div className="plan-band">{plan.targetBand.toFixed(1)}<span>{t("Band mục tiêu", "Target band")}</span></div><p>{t("Hoàn thành một bài viết và luyện các điểm cần rà soát. Kế hoạch là gợi ý; bạn chủ động chọn nhịp học.", "Complete an essay and practice the points you want to review. You choose your own pace.")}</p></div>
-          <div className="panel p-6 mt-5"><h2 className="text-lg">{t("Đã lưu để làm sau", "Saved for later")}</h2>{saved.length ? saved.map(({ key, submission, finding }) => <Link className="text-link mt-4" key={key} href={`/practice?submission=${submission.id}&finding=${finding.id}`}>{t(exerciseTitle(finding.skill) ?? `Luyện ${finding.criterion}`, `Practice ${finding.criterion}`)}<ArrowRight size={14} /></Link>) : <p className="muted mt-3">{t("Chưa có bài luyện đã lưu.", "No saved activities yet.")}</p>}<p className="muted text-sm mt-5">{t("Kế hoạch và trạng thái được lưu trên trình duyệt này. Bản POC chưa đồng bộ nhiều thiết bị.", "Plans and activity statuses are saved in this browser. Cross-device sync is not available yet.")}</p></div>
+          {plan && <div className="plan-goal">
+            <span className="eyebrow">{t("MỤC TIÊU TUẦN", "WEEKLY GOAL")}</span>
+            <div className="plan-band">{(plan.targetBand ?? profile.targetBand).toFixed(1)}<span>{t("Band mục tiêu", "Target band")}</span></div>
+            <p>{plan.goal || t("Hoàn thành một bài viết và luyện các điểm cần rà soát.", "Complete an essay and practice the points you want to review.")}</p>
+            <p className="text-sm">{t("Kế hoạch là gợi ý; bạn chủ động chọn nhịp học.", "The plan is a suggestion; choose your own pace.")}</p>
+          </div>}
+          <div className="panel p-6 mt-5">
+            <h2 className="text-lg">{t("Đã lưu để làm sau", "Saved for later")}</h2>
+            {saved.length
+              ? saved.map((attempt) => <Link className="text-link mt-4" key={attempt.id} href={`/practice?attempt=${attempt.id}`}>{attempt.title}<ArrowRight size={14} /></Link>)
+              : <p className="muted mt-3">{t("Chưa có bài luyện đã lưu.", "No saved activities yet.")}</p>}
+            <Link className="text-link mt-5" href="/practice">{t("Tất cả bài luyện", "All practice")}<ArrowRight size={14} /></Link>
+          </div>
         </aside>
       </div>
     </div>

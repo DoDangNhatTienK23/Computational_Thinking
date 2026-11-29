@@ -1,3 +1,4 @@
+import { confirmAccountDeletion } from "../src/auth/confirm-delete";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createElement } from "react";
@@ -159,4 +160,17 @@ test("a Google-only account sets its first password only right after signing in"
   assert.equal(await setFirstPassword(app.auth, headers(), "second-password-2"), "already_set");
   app.cookies.clear();
   assert.equal((await app.request("/sign-in/email", { email: app.identity.email, password: "first-password-1" })).status, 200);
+});
+
+test("deleting a Google-only account requires a recent sign-in", async () => {
+  const app = await setupGoogle();
+  await app.callback(await app.start());
+  const headers = () => new Headers({ cookie: [...app.cookies].map(([k, v]) => `${k}=${v}`).join("; "), origin: base });
+  assert.equal(await confirmAccountDeletion(app.auth, new Headers(), undefined), "unauthenticated");
+  assert.equal(await confirmAccountDeletion(app.auth, headers(), undefined, Date.now() + REAUTH_WINDOW_MS + 1000), "reauth_required");
+  assert.equal(await confirmAccountDeletion(app.auth, headers(), undefined), "ok");
+  assert.equal(await setFirstPassword(app.auth, headers(), "first-password-1"), "ok");
+  assert.equal(await confirmAccountDeletion(app.auth, headers(), undefined), "password_required");
+  assert.equal(await confirmAccountDeletion(app.auth, headers(), "wrong-password-1"), "wrong_password");
+  assert.equal(await confirmAccountDeletion(app.auth, headers(), "first-password-1"), "ok");
 });

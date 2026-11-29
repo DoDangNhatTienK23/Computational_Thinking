@@ -1,216 +1,115 @@
 "use client";
 
-import {
-  createContext,
-  useCallback,
-  useContext,
-  useEffect,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react";
-import { createSeed } from "@/data/seed";
-import {
-  BrowserLearningRepository,
-  accountStorageKey,
-  withoutServerEssays,
-} from "@/repositories/learning-repository";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { sampleSubmissions } from "@/data/seed";
+import type { Profile, Submission } from "@/domain/models";
+import type { Attempt, AttemptActionInput, OpenAttemptInput, PracticeData } from "@/domain/practice";
 import { gradedSubmissions } from "@/domain/submissions";
-import { useSubmissions } from "./submissions-provider";
-import { stateSchema, type LearningState } from "@/domain/models";
-import type { LearningAction } from "@/domain/learning";
-import type { LearningRepository } from "@/repositories/learning-repository";
-import { applyAndPersist } from "@/services/learning-state";
 import { sendBookmark, sendProfile } from "@/services/account-api";
-import type { AccountData, Profile } from "@/server/repositories/account";
+import { fetchPractice, requestAttempt, sendAttempt } from "@/services/practice-api";
+import type { AccountData } from "@/server/repositories/account";
+import { useSubmissions } from "./submissions-provider";
 
-interface LearningContextValue {
-  state: LearningState;
-  ready: boolean;
-  storageError: string | null;
-  dispatch: (action: LearningAction) => boolean;
-  reset: () => boolean;
-  importData: (text: string) => void;
+interface LearningContextValue extends PracticeData {
+  profile: Profile;
+  bookmarks: string[];
+  /** Bài đã chấm của tài khoản, kèm các báo cáo minh họa. */
+  submissions: Submission[];
   /** Lỗi khi ghi đề đã lưu lên máy chủ. */
   syncError: string | null;
   saveProfile: (profile: Profile) => Promise<boolean>;
   toggleBookmark: (promptId: string) => Promise<void>;
+  markViewed: (submissionId: string) => void;
+  refreshPractice: () => Promise<void>;
+  openPractice: (input: OpenAttemptInput) => Promise<Attempt>;
+  savePractice: (id: string, input: AttemptActionInput, keepalive?: boolean) => Promise<{ attempt: Attempt; replacement: Attempt | null }>;
 }
 const LearningContext = createContext<LearningContextValue | null>(null);
-export function LearningProvider({ children, userId, account }: {
+
+export function LearningProvider({ children, account, practice: initial }: {
   children: ReactNode;
-  userId: string;
   account: AccountData;
+  practice: PracticeData;
 }) {
-  const storageKey = accountStorageKey(userId);
-  // Hồ sơ, đề đã lưu và bài đã chấm lấy từ máy chủ; bản trong trình duyệt không được ghi đè.
-  const server = useRef(account);
   const { records } = useSubmissions();
-  const graded = useRef(gradedSubmissions(records));
-  const fromServer = useCallback(
-    (value: LearningState): LearningState => ({
-      ...value,
-      ...server.current,
-      submissions: [...graded.current, ...value.submissions.filter((item) => item.isDemo)],
-    }),
-    [],
-  );
-  const openRepository = useCallback(
-    () => withoutServerEssays(new BrowserLearningRepository(window.localStorage, storageKey)),
-    [storageKey],
-  );
-  const initial = useCallback(() => fromServer(createSeed()), [fromServer]);
+  const [profile, setProfile] = useState(account.profile);
+  const [bookmarks, setBookmarks] = useState(account.bookmarks);
+  const [practice, setPractice] = useState(initial);
   const [syncError, setSyncError] = useState<string | null>(null);
+  const [samples] = useState(sampleSubmissions);
+  const saved = useRef(account.bookmarks);
   const bookmarkQueue = useRef(Promise.resolve());
-  const [state, setState] = useState<LearningState>(initial);
-  const [ready, setReady] = useState(false);
-  const [storageError, setStorageError] = useState<string | null>(null);
-  const repository = useRef<LearningRepository | null>(null);
-  const current = useRef(state);
-  const corrupt = useRef(false);
+  const submissions = useMemo(() => [...gradedSubmissions(records), ...samples], [records, samples]);
+
+  const refreshPractice = useCallback(async () => setPractice(await fetchPractice()), []);
+  // Có báo cáo mới hoặc bài bị xóa: tải lại gợi ý bài luyện và mức kỹ năng.
+  const reports = records.filter((item) => item.report).map((item) => item.id).sort().join();
+  const loaded = useRef(reports);
   useEffect(() => {
+    if (loaded.current === reports) return;
+    loaded.current = reports;
+    void refreshPractice().catch(() => { /* Trang bài luyện sẽ tải lại khi mở. */ });
+  }, [reports, refreshPractice]);
+
+  const put = useCallback((attempt: Attempt) => setPractice((data) => ({
+    ...data,
+    attempts: data.attempts.some((item) => item.id === attempt.id)
+      ? data.attempts.map((item) => item.id === attempt.id ? attempt : item)
+      : [attempt, ...data.attempts],
+  })), []);
+  const openPractice = useCallback(async (input: OpenAttemptInput) => {
+    const attempt = await requestAttempt(input);
+    put(attempt);
+    return attempt;
+  }, [put]);
+  const savePractice = useCallback(async (id: string, input: AttemptActionInput, keepalive = false) => {
+    const result = await sendAttempt(id, input, keepalive);
+    put(result.attempt);
+    if (result.replacement) put(result.replacement);
+    // Mức kỹ năng đổi khi hoàn thành.
+    if (input.action === "complete") void refreshPractice().catch(() => {});
+    return result;
+  }, [put, refreshPractice]);
+  const markViewed = useCallback((id: string) => setPractice((data) =>
+    data.viewed.includes(id) ? data : { ...data, viewed: [...data.viewed, id] }), []);
+
+  const saveProfile = useCallback(async (next: Profile) => {
     try {
-      repository.current = openRepository();
-      const saved = repository.current.load();
-      if (saved) {
-        current.current = fromServer(saved);
-        setState(current.current);
-      }
-    } catch {
-      corrupt.current = true;
-      setStorageError(
-        "Không đọc được dữ liệu đã lưu. Dữ liệu gốc được giữ nguyên. Hãy xuất dữ liệu hiện tại hoặc đặt lại trong Cài đặt để lưu tiếp.",
-      );
-    }
-    setReady(true);
-    const sync = (event: StorageEvent) => {
-      if (event.key !== storageKey && event.key !== null) return;
-      try {
-        const stored = repository.current?.load();
-        const incoming = stored ? fromServer(stored) : initial();
-        current.current = incoming;
-        setState(incoming);
-        corrupt.current = false;
-        setStorageError(null);
-      } catch {
-        corrupt.current = true;
-        setStorageError(
-          "Dữ liệu từ tab khác không hợp lệ. Hãy xuất bản hiện tại trước khi đặt lại.",
-        );
-      }
-    };
-    window.addEventListener("storage", sync);
-    return () => window.removeEventListener("storage", sync);
-  }, [storageKey, initial, fromServer, openRepository]);
-  // Báo cáo mới từ máy chủ thay danh sách bài đang hiển thị.
-  useEffect(() => {
-    graded.current = gradedSubmissions(records);
-    current.current = fromServer(current.current);
-    setState(current.current);
-  }, [records, fromServer]);
-  const dispatch = useCallback(
-    (action: LearningAction) => {
-      const result = applyAndPersist(
-        current.current,
-        action,
-        corrupt.current ? null : repository.current,
-      );
-      current.current = result.state;
-      setState(result.state);
-      if (corrupt.current) return false;
-      if (result.saved) {
-        setStorageError(null);
-      } else {
-        setStorageError(
-          "Trình duyệt chưa lưu được thay đổi. Giữ tab này mở và xuất bản sao trong Cài đặt để tránh mất bài.",
-        );
-      }
-      return result.saved;
-    },
-    [],
-  );
-  const reset = useCallback(() => {
-    const fresh = initial();
-    try {
-      repository.current ??= openRepository();
-      repository.current.save(fresh);
-      corrupt.current = false;
-      current.current = fresh;
-      setState(fresh);
-      setStorageError(null);
+      setProfile(await sendProfile(next));
       return true;
     } catch {
-      setStorageError(
-        "Không thể đặt lại dữ liệu. Kiểm tra quyền lưu trữ của trình duyệt.",
-      );
       return false;
     }
-  }, [initial, openRepository]);
-  const importData = useCallback((text: string) => {
-    const restored = stateSchema.parse(JSON.parse(text));
-    repository.current ??= openRepository();
-    const merged = fromServer(restored);
-    repository.current.save(merged);
-    corrupt.current = false;
-    current.current = merged;
-    setState(merged);
-    setStorageError(null);
-  }, [fromServer, openRepository]);
-  const saveProfile = useCallback(
-    async (profile: Profile) => {
+  }, []);
+  const toggleBookmark = useCallback((promptId: string) => {
+    const apply = (keep: boolean) => {
+      saved.current = keep
+        ? [...saved.current.filter((id) => id !== promptId), promptId]
+        : saved.current.filter((id) => id !== promptId);
+      setBookmarks(saved.current);
+    };
+    const wanted = !saved.current.includes(promptId);
+    apply(wanted); // hiện ngay, hoàn lại nếu máy chủ từ chối
+    // Gửi lần lượt để bấm nhanh nhiều lần vẫn đúng thứ tự.
+    bookmarkQueue.current = bookmarkQueue.current.then(async () => {
       try {
-        const saved = await sendProfile(profile);
-        server.current = { ...server.current, profile: saved };
-        dispatch({ type: "profile/update", profile: saved });
-        return true;
+        await sendBookmark(promptId, wanted);
+        setSyncError(null);
       } catch {
-        return false;
+        apply(!wanted);
+        setSyncError(profile.language === "en"
+          ? "Your saved prompts could not be updated. Check your connection and try again."
+          : "Chưa cập nhật được đề đã lưu. Hãy kiểm tra kết nối và thử lại.");
       }
-    },
-    [dispatch],
-  );
-  const toggleBookmark = useCallback(
-    (promptId: string) => {
-      const apply = (saved: boolean) => {
-        if (server.current.bookmarks.includes(promptId) === saved) return;
-        const bookmarks = saved
-          ? [...server.current.bookmarks, promptId]
-          : server.current.bookmarks.filter((id) => id !== promptId);
-        server.current = { ...server.current, bookmarks };
-        dispatch({ type: "bookmark/toggle", promptId });
-      };
-      const wanted = !server.current.bookmarks.includes(promptId);
-      apply(wanted); // hiện ngay, hoàn lại nếu máy chủ từ chối
-      // Gửi lần lượt để bấm nhanh nhiều lần vẫn đúng thứ tự.
-      bookmarkQueue.current = bookmarkQueue.current.then(async () => {
-        try {
-          await sendBookmark(promptId, wanted);
-          setSyncError(null);
-        } catch {
-          apply(!wanted);
-          setSyncError(current.current.profile.language === "en"
-            ? "Your saved prompts could not be updated. Check your connection and try again."
-            : "Chưa cập nhật được đề đã lưu. Hãy kiểm tra kết nối và thử lại.");
-        }
-      });
-      return bookmarkQueue.current;
-    },
-    [dispatch],
-  );
+    });
+    return bookmarkQueue.current;
+  }, [profile.language]);
+
   return (
-    <LearningContext.Provider
-      value={{
-        state,
-        ready,
-        storageError,
-        dispatch,
-        reset,
-        importData,
-        syncError,
-        saveProfile,
-        toggleBookmark,
-      }}
-    >
+    <LearningContext.Provider value={{
+      ...practice, profile, bookmarks, submissions, syncError,
+      saveProfile, toggleBookmark, markViewed, refreshPractice, openPractice, savePractice,
+    }}>
       {children}
     </LearningContext.Provider>
   );

@@ -1,12 +1,13 @@
 import { z } from "zod";
-import { stateSchema, type LearningState } from "../../domain/models";
-import type { Queryable } from "./queryable";
+import { profileSchema, type Profile } from "../../domain/models";
+import { writeAudit } from "./audit";
+import { inTransaction, type Connectable, type Queryable } from "./queryable";
 
-export type Profile = LearningState["profile"];
+export type { Profile };
 export interface AccountData { profile: Profile; bookmarks: string[] }
 
 const DEFAULT_TARGET_BAND = 7.5;
-export const profileInput = stateSchema.shape.profile.extend({
+export const profileInput = profileSchema.extend({
   name: z.string().trim().min(1).max(60),
   language: z.enum(["vi", "en"]),
   privateProfile: z.boolean(),
@@ -74,4 +75,20 @@ export async function removeBookmark(db: Queryable, userId: string, code: string
     `DELETE FROM prompt_bookmarks WHERE user_id = $1 AND prompt_id IN (SELECT id FROM prompts WHERE code = $2)`,
     [userId, code],
   );
+}
+
+/**
+ * Xóa tài khoản học viên và toàn bộ dữ liệu cá nhân (các bảng con xóa theo khóa ngoại).
+ * Nhật ký chỉ giữ mã tài khoản đã xóa.
+ */
+export async function deleteAccountData(pool: Connectable, userId: string): Promise<boolean> {
+  return inTransaction(pool, async (db) => {
+    const user = await db.query("SELECT role FROM users WHERE id = $1 FOR UPDATE", [userId]);
+    // Tài khoản quản trị không tự xóa, để hệ thống luôn còn người quản trị.
+    if (!user.rows[0] || user.rows[0].role === "admin") return false;
+    await db.query("DELETE FROM verifications WHERE value = $1", [userId]);
+    await db.query("DELETE FROM users WHERE id = $1", [userId]);
+    await writeAudit(db, null, "user.deleted", "users", userId);
+    return true;
+  });
 }

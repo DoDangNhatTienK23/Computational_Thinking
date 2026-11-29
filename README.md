@@ -4,8 +4,8 @@
 Người học chọn đề, viết bài, đọc phản hồi cơ bản, luyện điểm yếu và tự sửa bài.
 
 Đăng ký bằng tên hiển thị, email, mật khẩu và đồng ý chính sách dữ liệu;
-đăng nhập bằng email/mật khẩu hoặc Google. Tài khoản, hồ sơ, đề, phiên viết, bản nháp, bài nộp và báo cáo chấm lưu trong PostgreSQL.
-Bài luyện và lộ trình còn lưu riêng theo user id trên trình duyệt, chưa đồng bộ giữa các thiết bị.
+đăng nhập bằng email/mật khẩu hoặc Google. Tài khoản, hồ sơ, đề, phiên viết, bản nháp, bài nộp, báo cáo, bài luyện và lộ trình lưu trong PostgreSQL, mở được trên mọi thiết bị.
+Trình duyệt chỉ giữ tạm bản nháp đang gửi dở.
 Mặc định, bộ kiểm tra cơ bản không chấm band. Khi bật Local AI, Mistral 7B đưa ra điểm, lý do và hướng cải thiện trong cùng lượt chấm. Qwen chỉ dịch phần nhận xét sang tiếng Việt. Kết quả thử nghiệm chưa được hiệu chuẩn với giám khảo.
 
 ## Chạy local
@@ -145,6 +145,7 @@ Worker dùng `DATABASE_URL` trong `.env.local`, nên chạy trên máy có AI l�
 - Chưa có worker: bài nằm trong hàng chờ, học viên đóng trang vẫn không mất.
 - AI chưa bật: worker chờ, không đánh lỗi bài.
 - Lỗi tạm thời (mất kết nối, quá 5 phút) được thử lại tối đa 3 lần, cách nhau tăng dần. Kết quả sai định dạng hoặc trích dẫn không có trong bài thì đánh `failed`; học viên bấm **Chấm lại** (mỗi bài tối đa 3 lượt).
+- Chấm xong, worker tạo 2–4 gợi ý bài luyện gắn với nhận xét và cập nhật mức theo dõi kỹ năng. Báo cáo chưa có gợi ý được tạo bù khi học viên mở trang.
 - Lượt `running` quá 10 phút (worker bị tắt giữa chừng) được đưa về hàng chờ.
 - Bài nộp từ trước chưa có lượt chấm được worker tự xếp hàng.
 
@@ -186,13 +187,10 @@ src/
 ├── components/                  # UI và React adapter cho learning state
 ├── domain/
 │   ├── models.ts                # Types, schemas và các hàm mô hình hiện có
-│   └── learning.ts              # Typed actions, invariants và queries
+│   └── practice.ts, roadmap.ts   # Quy tắc chọn bài luyện, kiểu lộ trình
 ├── services/
-│   ├── learning-state.ts        # Apply action + chính sách lưu trữ
 │   ├── evaluator.ts             # Evaluator interface + basic implementation
 │   └── local-evaluator.ts       # Gọi AI local, kiểm tra kết quả
-├── repositories/
-│   └── learning-repository.ts   # Storage interface + localStorage adapter
 ├── server/
 │   ├── grading/                 # Chọn dịch vụ chấm, chuyển kết quả thành dòng dữ liệu
 │   └── repositories/            # SQL
@@ -207,11 +205,12 @@ compose.yaml                     # PostgreSQL local
 - Hồ sơ có email chỉ đọc, tên, band 4.0–9.0, ngày thi, ngôn ngữ Việt/Anh và tùy chọn ẩn danh tính trên thanh điều hướng.
 - Phòng viết tự lưu bản nháp lên máy chủ mỗi 10 giây, đồng hồ tính ở máy chủ, hỏi tiếp tục bài đang viết và mở xác nhận khi hết giờ. Mỗi học viên có tối đa một phiên đang viết. Mất mạng thì giữ tạm trên trình duyệt; hai thiết bị cùng sửa thì báo xung đột, không ghi đè.
 - Báo cáo lưu trong tài khoản, xem được trên thiết bị khác. Hữu ích, Không hữu ích và báo lỗi chấm lưu vào `feedback_ratings`; màn quản trị đọc báo lỗi chưa làm. Xóa bài sẽ xóa cả bản nháp, báo cáo và đánh giá.
-- Bài luyện có Lưu để làm sau và Bỏ qua; trạng thái này còn lưu trên trình duyệt.
-- Lộ trình lưu kế hoạch theo tuần, có trạng thái hoạt động và cập nhật khi đổi mục tiêu. Lịch sử có lọc ngày/chủ đề và phân trang; biểu đồ ưu tiên bài cá nhân đã có điểm, dữ liệu mẫu luôn có nhãn riêng.
-- Bài luyện có ba mức Nền tảng / Phát triển / Nâng cao, mỗi mức có trọng tâm, ví dụ và bài chuyển giao riêng (`src/data/lessons.ts`). Mức được chọn theo thứ tự: `level` do evaluator gắn cho từng nhận xét → điểm tiêu chí của bài → một band dưới mục tiêu khi chưa có đánh giá (`src/domain/level.ts`). Màn luyện tập ghi rõ mức lấy từ nguồn nào.
+- Bài luyện lưu nháp vào tài khoản khi đang gõ; hoàn thành cần ít nhất 15 từ và đủ ba mục tự rà soát, không chấm tự động. Bỏ qua thì đề xuất bài khác cùng tiêu chí nếu còn.
+- Lộ trình lưu theo tuần (thứ Hai, giờ Việt Nam), mỗi hoạt động có lý do và trạng thái; đổi band mục tiêu thì nhắc cập nhật. Lịch sử có lọc ngày/chủ đề và phân trang; biểu đồ ưu tiên bài cá nhân đã có điểm, dữ liệu mẫu luôn có nhãn riêng.
+- Xóa hồ sơ trong Cài đặt: nhập lại mật khẩu (tài khoản Google phải vừa đăng nhập); xóa mọi dữ liệu cá nhân, nhật ký chỉ giữ mã đã xóa. Tài khoản quản trị không tự xóa.
+- Bài luyện có ba mức Nền tảng / Phát triển / Nâng cao, mỗi mức có trọng tâm, ví dụ và bài chuyển giao riêng (`src/data/lessons.ts`). Mức được chọn theo thứ tự: `level` do evaluator gắn cho từng nhận xét → điểm tiêu chí của bài → một band dưới mục tiêu khi chưa có đánh giá (`src/domain/practice.ts`).
 - `/prototype/admin` gồm sáu màn quản trị với dữ liệu giả lập: ngân hàng đề, duyệt nội dung, bài luyện, rubric, người dùng và báo lỗi. Mọi thay đổi trong màn này chỉ ở bộ nhớ trang và mất khi tải lại; không truy cập tài khoản hoặc bài viết thật.
 
-Chưa có dịch vụ AI cloud, đồng bộ bài luyện và lộ trình giữa các thiết bị, API quản trị thật hoặc xóa tài khoản thật. Local AI là bản thử trên máy cá nhân, xử lý một bài mỗi lần. Tên đề, bài luyện và nội dung phản hồi được giữ nguyên ngôn ngữ biên soạn; các điều khiển chính có Việt/Anh. Không gán điểm band, độ tin cậy hay mức thành thạo giả cho kết quả kiểm tra cơ bản.
+Chưa có dịch vụ AI cloud hoặc API quản trị thật. Local AI là bản thử trên máy cá nhân, xử lý một bài mỗi lần. Báo cáo mẫu chỉ để xem thử, không lưu gì. Tên đề, bài luyện và nội dung phản hồi được giữ nguyên ngôn ngữ biên soạn; các điều khiển chính có Việt/Anh. Không gán điểm band, độ tin cậy hay mức thành thạo giả cho kết quả kiểm tra cơ bản.
 
 Chạy kiểm tra bằng `npm test`, `npm run typecheck` và `npm run build`. Các test nằm trong `tests/`; không cần gọi AI thật để chạy chúng.

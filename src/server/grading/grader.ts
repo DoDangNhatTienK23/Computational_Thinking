@@ -6,6 +6,7 @@ import type { Evaluation } from "../../domain/models";
 import { basicEvaluator } from "../../services/evaluator";
 import { createLocalEvaluator, LocalEvaluationError } from "../../services/local-evaluator";
 import { claimRun, completeRun, failRun, type ClaimedRun, type RunMeta } from "../repositories/assessment-queue";
+import { suggestPractice } from "../repositories/practice";
 import type { Connectable, Queryable } from "../repositories/queryable";
 import { NoEvidenceError, toRecords } from "./records";
 
@@ -99,11 +100,18 @@ export async function processNext(
       return await failRun(pool, run, code, transient, timing());
     }
     try {
-      return (await completeRun(pool, run, records, { ...meta, ...timing() })) ? "succeeded" : "discarded";
+      if (!(await completeRun(pool, run, records, { ...meta, ...timing() }))) return "discarded";
     } catch (error) {
       console.error(`Chưa lưu được kết quả lượt chấm ${run.id}:`, error instanceof Error ? error.message : error);
       return await failRun(pool, run, "save_failed", true, timing());
     }
+    // Báo cáo đã lưu; gợi ý bài luyện lỗi thì web sẽ tạo bù khi học viên mở trang.
+    try {
+      await suggestPractice(pool, run.id);
+    } catch (error) {
+      console.error(`Chưa tạo được gợi ý bài luyện cho lượt ${run.id}:`, error instanceof Error ? error.message : error);
+    }
+    return "succeeded";
   } finally {
     options.onClaim?.(null);
   }

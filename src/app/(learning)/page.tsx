@@ -32,7 +32,8 @@ import {
 } from "@/domain/models";
 import { useWritingSession } from "@/components/writing-session";
 import { useCatalog } from "@/components/catalog-provider";
-import { learningProgress } from "@/domain/learning";
+import { learningProgress } from "@/domain/progress";
+import { isOpen } from "@/domain/practice";
 
 const icons = { TR: ListChecks, CC: Network, LR: BookOpen, GRA: SpellCheck };
 const notes = {
@@ -43,35 +44,27 @@ const notes = {
 };
 
 export default function Dashboard() {
-  const { state } = useLearning();
+  const { profile, submissions, attempts, skills, viewed } = useLearning();
   const { t } = useLocale();
-  const sample = state.submissions.find((s) => s.isDemo);
+  const sample = submissions.find((s) => s.isDemo);
   const { getPrompt } = useCatalog();
   const { session: writing } = useWritingSession();
   const draftPrompt = writing ? getPrompt(writing.promptCode) : null;
-  const progress = learningProgress(state);
-  const { personal, latest } = progress;
+  const progress = learningProgress(submissions, attempts, viewed);
+  const { personal } = progress;
+  const next = attempts.find((a) => isOpen(a.status) && a.content);
+  const finished = attempts.filter((a) => a.status === "done");
   const scored = personal.filter((s) => s.evaluation.overall !== null).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   const reference = scored[0] ?? sample;
   const sampleScores = !scored.length;
-  const skillLabels = {
-    argument: t("Phát triển luận điểm", "Argument development"),
-    cohesion: t("Liên kết ý", "Cohesion"),
-    precision: t("Diễn đạt chính xác", "Word precision"),
-    sentence: t("Cấu trúc câu", "Sentence structure"),
-  };
-  const skillCounts = Object.entries(skillLabels).map(([skill, label]) => {
-    const matches = personal.flatMap((submission) => submission.evaluation.findings.filter((finding) => finding.skill === skill));
-    return { skill, label, count: matches.length, observations: matches.filter((finding) => finding.kind === "observation").length };
-  }).filter((skill) => skill.count > 0).sort((a, b) => b.count - a.count);
-  const days = state.profile.examDate
+  const days = profile.examDate
     ? Math.ceil(
-        (new Date(state.profile.examDate + "T00:00:00").getTime() -
+        (new Date(profile.examDate + "T00:00:00").getTime() -
           new Date().setHours(0, 0, 0, 0)) /
           86400000,
       )
     : null;
-  const completed = new Set(state.attempts.filter((a) => personal.some((s) => s.id === a.submissionId)).map((a) => a.submissionId)).size;
+  const completed = new Set(finished.flatMap((a) => a.feedback ? [a.feedback.submissionId] : [])).size;
   return (
     <>
       <section className="dashboard-hero">
@@ -82,7 +75,7 @@ export default function Dashboard() {
               <span>YOUR WRITING, ONE STEP FORWARD</span>
             </div>
             <h1>
-              {t("Chào trở lại,", "Welcome back,")} <span>{state.profile.name}.</span>
+              {t("Chào trở lại,", "Welcome back,")} <span>{profile.name}.</span>
             </h1>
             <p>
               {t("Một bài viết tốt hơn bắt đầu từ", "Better writing starts with")} {" "}
@@ -96,7 +89,7 @@ export default function Dashboard() {
                 </span>
                 <div>
                   <span className="micro-label">{t("MỤC TIÊU CỦA BẠN", "YOUR TARGET")}</span>
-                  <strong>Band {state.profile.targetBand.toFixed(1)}</strong>
+                  <strong>Band {profile.targetBand.toFixed(1)}</strong>
                 </div>
               </div>
               <span className="metric-separator" />
@@ -140,38 +133,36 @@ export default function Dashboard() {
               </span>
               <span className="step-number">01 / 04</span>
             </div>
-            <h2>{draftPrompt?.title ?? t("Đưa một luận điểm đi xa hơn", "Take an argument further")}</h2>
+            <h2>{draftPrompt?.title ?? next?.title ?? t("Bắt đầu một bài viết", "Start an essay")}</h2>
             <p>
               {writing
                 ? t("Bản nháp được lưu trong tài khoản. Tiếp tục ngay từ nơi bạn dừng lại.", "Your draft is saved to your account. Continue where you left off.")
-                : t("Thêm một lý do, một ví dụ và một kết nối rõ ràng. Chỉ 5 phút để luyện điều tạo nên khác biệt.", "Add a reason, an example and a clear connection. Five focused minutes to practise.")}
+                : next
+                  ? t("Bài luyện được chọn từ nhận xét bài viết của bạn.", "An exercise chosen from the feedback on your writing.")
+                  : t("Viết một bài để nhận phản hồi và bài luyện phù hợp.", "Write an essay to get feedback and matching practice.")}
             </p>
             <div className="next-step-meta">
               <span>
                 <Clock3 size={14} />
                 {writing
                   ? `${Math.ceil(writing.remainingSeconds / 60)} ${t("phút còn lại", "minutes left")}`
-                  : t("5 phút tập trung", "5 focused minutes")}
+                  : next ? t(`Khoảng ${next.minutes} phút`, `About ${next.minutes} minutes`) : t("40 phút", "40 minutes")}
               </span>
               <span>
                 <PenLine size={14} />
                 {writing
                   ? `${countWords(writing.content)} ${t("từ đã viết", "words written")}`
-                  : "Task Response"}
+                  : next ? criteria[next.criterion].name : "Writing Task 2"}
               </span>
             </div>
             <Link
               href={
-                writing
-                  ? "/workspace"
-                  : latest
-                    ? `/practice?submission=${latest.id}&finding=${latest.evaluation.findings[0]?.id ?? ""}`
-                    : "/library"
+                writing ? "/workspace" : next ? `/practice?attempt=${next.id}` : "/library"
               }
               className="btn btn-primary w-full"
             >
               {writing ? <Play size={15} /> : <Sparkles size={16} />}
-              {writing ? t("Tiếp tục viết", "Continue writing") : t("Bắt đầu bài luyện", "Start practising")}
+              {writing ? t("Tiếp tục viết", "Continue writing") : next ? t("Bắt đầu bài luyện", "Start practising") : t("Chọn đề để viết", "Choose a prompt")}
               <ArrowRight size={16} className="ml-auto" />
             </Link>
             <Link href="/library" className="quiet-link">
@@ -240,10 +231,10 @@ export default function Dashboard() {
             })}
           </div>
         </section>
-        <section className="panel p-6 mt-6" aria-label={t("Các kỹ năng được nhắc trong bài cá nhân", "Skills mentioned in your essays")}>
-          <SectionHeading eyebrow={t("TỪ DỮ LIỆU CỦA BẠN", "FROM YOUR OWN DATA")} title={t("Kỹ năng xuất hiện trong phản hồi", "Skills appearing in your feedback")} />
-          <p className="muted text-sm mb-4">{t("Số lần kỹ năng được nhắc trong nhận xét của bài tự viết. Câu hỏi tự rà soát không phải lỗi đã xác nhận; số lần luyện không chứng minh mức thành thạo.", "Counts of skill mentions in feedback on your own essays. Reflection prompts are not confirmed errors; practice counts do not establish mastery.")}</p>
-          {skillCounts.length ? <div className="habit-stats skill-stats">{skillCounts.map((skill) => <div key={skill.skill}><strong>{skill.count}</strong><span>{skill.label}</span><p className="muted text-xs">{skill.observations} {t("quan sát", "observations")} · {skill.count - skill.observations} {t("câu hỏi tự rà soát", "reflection prompts")}</p></div>)}</div> : <p className="muted">{t("Chưa có phản hồi từ bài tự viết để tổng hợp kỹ năng.", "There is no feedback on your own essays to summarise yet.")}</p>}
+        <section className="panel p-6 mt-6" aria-label={t("Mức theo dõi kỹ năng", "Skill tracking")}>
+          <SectionHeading eyebrow={t("TỪ DỮ LIỆU CỦA BẠN", "FROM YOUR OWN DATA")} title={t("Kỹ năng cần chú ý", "Skills to watch")} />
+          <p className="muted text-sm mb-4">{t("Số lỗi quan sát được trong các báo cáo hiện có và số bài đã luyện. Band là ước lượng gần nhất của tiêu chí; luyện nhiều không chứng minh mức thành thạo.", "Observed issues in your current reports and exercises completed. The band is the latest estimate for the criterion; practice counts do not establish mastery.")}</p>
+          {skills.length ? <div className="habit-stats skill-stats">{skills.map((skill) => <div key={skill.skill}><strong>{skill.errorCount}</strong><span>{skill.name}</span><p className="muted text-xs">{skill.criterion}{skill.level > 0 ? ` · Band ${skill.level.toFixed(1)}` : ""} · {skill.completed} {t("bài đã luyện", "done")}</p></div>)}</div> : <p className="muted">{t("Chưa có báo cáo từ bài tự viết để tổng hợp kỹ năng.", "There are no reports on your own essays yet.")}</p>}
         </section>
         <div className="analytics-grid">
           <section className="panel chart-panel">
@@ -252,8 +243,8 @@ export default function Dashboard() {
               title={t("Nhìn lại hành trình", "Look back at your journey")}
             />
             <ProgressChart
-              submissions={state.submissions}
-              target={state.profile.targetBand}
+              submissions={submissions}
+              target={profile.targetBand}
             />
             <div className="chart-insight">
               <span className="insight-icon">
@@ -331,7 +322,7 @@ export default function Dashboard() {
               }
             />
             <div className="submission-list">
-              {state.submissions.slice(0, 3).map((s) => (
+              {submissions.slice(0, 3).map((s) => (
                 <SubmissionCard key={s.id} submission={s} />
               ))}
             </div>
@@ -345,7 +336,7 @@ export default function Dashboard() {
                   </span>
                   {t("Việc nhỏ, đều đặn", "Small, steady steps")}
                 </h3>
-                <Badge tone="green">{state.attempts.length} {t("bài luyện", "practice attempts")}</Badge>
+                <Badge tone="green">{finished.length} {t("bài luyện", "practice attempts")}</Badge>
               </div>
               <p className="muted mt-3">
                 {t("Không cần viết cả bài mỗi ngày. Một đoạn được hiểu và sửa tốt cũng là một bước tiến.", "You do not need to write a whole essay each day. Understanding and revising one paragraph is a step forward.")}
@@ -356,8 +347,8 @@ export default function Dashboard() {
                   <span>{t("bài tự viết", "your essays")}</span>
                 </div>
                 <div>
-                  <strong>{state.attempts.length}</strong>
-                  <span>{t("lượt luyện", "practice attempts")}</span>
+                  <strong>{finished.length}/{attempts.filter((a) => a.status !== "skipped").length}</strong>
+                  <span>{t("bài luyện đã xong", "exercises done")}</span>
                 </div>
                 <div>
                   <strong>{completed}</strong>
@@ -382,7 +373,7 @@ export default function Dashboard() {
                 {t("Giáo viên làm gì cụ thể, và điều đó thay đổi việc học như thế nào?", "What exactly do teachers do, and how does that change learning?")}
               </p>
               <Link
-                href="/practice?submission=demo-03&finding=demo-argument"
+                href="/practice?sample=demo-argument"
                 className="text-link mt-5"
               >
                 {t("Thử bài luyện 5 phút", "Try the 5-minute practice")} <ArrowRight size={15} />

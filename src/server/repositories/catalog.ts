@@ -70,7 +70,9 @@ export async function loadExercises(db: Queryable): Promise<Catalog["exercises"]
     const key = skill.safeParse(row.skill);
     const at = level.safeParse(row.level);
     const content = exerciseContentSchema.safeParse(row.content_json);
-    if (!key.success || !at.success || !content.success) {
+    // Danh mục này chỉ gồm bốn kỹ năng dùng cho báo cáo mẫu.
+    if (!key.success) continue;
+    if (!at.success || !content.success) {
       console.warn(`Bỏ qua bài luyện không hợp lệ: ${row.skill}/${row.level}`);
       continue;
     }

@@ -19,7 +19,7 @@ import { WritingApiError, createSession, fetchOpenSession, requestRandomPrompt, 
 interface Pending { promptId: string; essay?: string; revisionOf?: string }
 
 export function Workspace() {
-  const { state, ready } = useLearning();
+  const { submissions } = useLearning();
   const { open: loadRecord } = useSubmissions();
   const { userId, session, setSession } = useWritingSession();
   const { t } = useLocale();
@@ -54,7 +54,7 @@ export function Workspace() {
   // Đọc phiên từ máy chủ mỗi lần mở phòng viết; gửi lại bài đang nộp dở nếu có.
   const loading = useRef(false);
   useEffect(() => {
-    if (!ready || loading.current) return;
+    if (loading.current) return;
     loading.current = true;
     void (async () => {
       try {
@@ -83,17 +83,17 @@ export function Workspace() {
     })();
     // Chỉ chạy khi vào trang hoặc khi bấm thử lại.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready, attempt]);
+  }, [attempt]);
 
   useEffect(() => {
     if (load !== "ready" || initialized.current === requestKey) return;
     initialized.current = requestKey;
     setError("");
     if (!requested || !getPrompt(requested)?.available) return setPending(null);
-    const original = revision ? state.submissions.find((s) => s.id === revision) : undefined;
+    const original = revision ? submissions.find((s) => s.id === revision) : undefined;
     const current = session && session.promptCode === requested && (!original || session.revisionOf === original.id);
     setPending(current ? null : { promptId: requested, essay: original?.essay, revisionOf: original?.id });
-  }, [load, requestKey, requested, revision, session, state.submissions, getPrompt]);
+  }, [load, requestKey, requested, revision, session, submissions, getPrompt]);
 
   async function start() {
     if (!pending) return;
@@ -168,7 +168,7 @@ export function Workspace() {
         </div>
       </div>
     );
-  if (!ready || load === "loading" || submitted)
+  if (load === "loading" || submitted)
     return <div className="container loading-screen" role="status">{t("Đang mở phiên viết…", "Opening your writing session…")}</div>;
 
   const prompt = session ? getPrompt(session.promptCode) : undefined;

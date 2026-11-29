@@ -60,20 +60,6 @@ export interface Prompt {
   source: string;
   version: string;
 }
-export const draftSchema = z.object({
-  id: z.string(),
-  promptId: z.string(),
-  essay: z.string().max(40000),
-  mode: z.enum(["practice", "exam"]),
-  remainingSeconds: z.number().min(0).max(7200),
-  deadlineAt: z.number().int().min(0).nullable(),
-  durationMinutes: z.number().min(5).max(120),
-  createdAt: z.string().datetime(),
-  updatedAt: z.string().datetime(),
-  submittedAt: z.string().datetime().optional(),
-  revisionOf: z.string().optional(),
-});
-export type Draft = z.infer<typeof draftSchema>;
 export const findingSchema = z.object({
   id: z.string(),
   criterion: z.enum(criterionIds),
@@ -130,53 +116,14 @@ export const submissionSchema = z.object({
   isDemo: z.boolean(),
 });
 export type Submission = z.infer<typeof submissionSchema>;
-export const practiceAttemptSchema = z.object({
-  id: z.string(),
-  submissionId: z.string(),
-  findingId: z.string(),
-  response: z.string().max(10000),
-  completedAt: z.string().datetime(),
-  checks: z.array(z.boolean()).length(3),
-});
-export type PracticeAttempt = z.infer<typeof practiceAttemptSchema>;
-export const weeklyActivitySchema = z.object({
-  id: z.string(),
-  kind: z.enum(["write", "practice", "guide"]),
-  submissionId: z.string().optional(),
-  findingId: z.string().optional(),
-  level: z.enum(levelIds).optional(),
-  completedAt: z.string().datetime().optional(),
-});
-export type WeeklyActivity = z.infer<typeof weeklyActivitySchema>;
-export const weeklyPlanSchema = z.object({
-  week: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+export const profileSchema = z.object({
+  name: z.string().min(1).max(60),
   targetBand: z.number().min(4).max(9).multipleOf(0.5),
-  sourceSubmissionId: z.string().optional(),
-  activities: z.array(weeklyActivitySchema),
+  examDate: z.string().regex(/^$|^\d{4}-\d{2}-\d{2}$/),
+  language: z.enum(["vi", "en"]).default("vi"),
+  privateProfile: z.boolean().default(true),
 });
-export type WeeklyPlan = z.infer<typeof weeklyPlanSchema>;
-export const stateSchema = z.object({
-  version: z.literal(1),
-  profile: z.object({
-    name: z.string().min(1).max(60),
-    targetBand: z.number().min(4).max(9).multipleOf(0.5),
-    examDate: z.string().regex(/^$|^\d{4}-\d{2}-\d{2}$/),
-    language: z.enum(["vi", "en"]).default("vi"),
-    privateProfile: z.boolean().default(true),
-  }),
-  draft: draftSchema.nullable(),
-  submissions: z.array(submissionSchema),
-  attempts: z.array(practiceAttemptSchema),
-  bookmarks: z.array(z.string()),
-  feedbackVotes: z.record(z.string(), z.enum(["helpful", "unhelpful", "issue"])),
-  feedbackNotes: z.record(z.string(), z.string().max(1000)).default({}),
-  practiceStatuses: z.record(z.string(), z.enum(["saved", "skipped"])).default({}),
-  archivedDrafts: z.array(draftSchema).default([]),
-  roadmapPlans: z.record(z.string(), weeklyPlanSchema).default({}),
-  exerciseDrafts: z.record(z.string(), z.string().max(10000)).default({}),
-  reportViews: z.array(z.string()).default([]),
-});
-export type LearningState = z.infer<typeof stateSchema>;
+export type Profile = z.infer<typeof profileSchema>;
 
 export function countWords(text: string): number {
   return (text.match(/[\p{L}\p{N}]+(?:['’\-][\p{L}\p{N}]+)*/gu) ?? []).length;
@@ -187,14 +134,6 @@ export function paragraphs(text: string): string[] {
     .split(/\n\s*\n/)
     .map((s) => s.trim())
     .filter(Boolean);
-}
-export function remainingTime(draft: Draft, now = Date.now()): number {
-  return draft.deadlineAt === null
-    ? draft.remainingSeconds
-    : Math.max(0, Math.ceil((draft.deadlineAt - now) / 1000));
-}
-export function elapsedTime(draft: Draft, now = Date.now()): number {
-  return Math.max(0, draft.durationMinutes * 60 - remainingTime(draft, now));
 }
 export function formatTime(seconds: number): string {
   const value = Math.max(0, Math.ceil(seconds));

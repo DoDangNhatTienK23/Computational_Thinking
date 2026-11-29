@@ -12,7 +12,6 @@ import {
   Settings2,
   CircleHelp,
   ShieldCheck,
-  AlertTriangle,
   LogOut,
 } from "lucide-react";
 import { useLearning } from "./learning-provider";
@@ -37,15 +36,17 @@ export function AppShell({ children, account, googleEnabled, onSignOut, signingO
   signingOut: boolean;
 }) {
   const pathname = usePathname();
-  const { state, ready, storageError } = useLearning();
+  const { profile } = useLearning();
   const { language, t } = useLocale();
   const { session: writing } = useWritingSession();
   const [settingsOpen, setSettingsOpen] = useState(false);
+  // Nội dung chỉ vẽ ở trình duyệt: ngày giờ theo múi giờ và định dạng của người học, không lệch với máy chủ.
+  const [ready, setReady] = useState(false);
+  useEffect(() => setReady(true), []);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [googleResult, setGoogleResult] = useState<{ linked: boolean; errors: string[] } | null>(null);
   useEffect(() => { document.documentElement.lang = language; }, [language]);
   useEffect(() => {
-    if (!ready) return;
     const url = new URL(window.location.href);
     const google = url.searchParams.get("google");
     if (google === "linked" || google === "link-error") {
@@ -59,7 +60,7 @@ export function AppShell({ children, account, googleEnabled, onSignOut, signingO
       url.searchParams.delete("setup");
     }
     window.history.replaceState(window.history.state, "", url);
-  }, [ready]);
+  }, []);
   const googleNotice = googleResult
     ? googleResult.linked
       ? t("Xem trạng thái liên kết Google trong Cài đặt.", "Check your Google linking status in Settings.")
@@ -105,7 +106,7 @@ export function AppShell({ children, account, googleEnabled, onSignOut, signingO
               aria-label={t("Đổi band mục tiêu", "Change target band")}
             >
               <span>{t("Mục tiêu", "Target")}</span>
-              <strong>{state.profile.targetBand.toFixed(1)}</strong>
+              <strong>{profile.targetBand.toFixed(1)}</strong>
             </button>
             <Link href="/library" className="btn btn-primary header-write">
               <Plus size={16} /> {t("Bài viết mới", "New essay")}
@@ -115,9 +116,9 @@ export function AppShell({ children, account, googleEnabled, onSignOut, signingO
               className="avatar"
               onClick={() => setSettingsOpen(true)}
               aria-label={t("Cài đặt hồ sơ", "Profile settings")}
-              title={state.profile.privateProfile ? undefined : state.profile.name}
+              title={profile.privateProfile ? undefined : profile.name}
             >
-              {state.profile.privateProfile ? "BC" : state.profile.name
+              {profile.privateProfile ? "BC" : profile.name
                 .split(" ")
                 .filter(Boolean)
                 .slice(-2)
@@ -139,9 +140,7 @@ export function AppShell({ children, account, googleEnabled, onSignOut, signingO
               title={t("Đăng xuất", "Sign out")}
               disabled={signingOut}
               onClick={() => {
-                if (storageError) {
-                  if (!window.confirm(t("Có thay đổi chưa lưu. Hãy hủy và xuất bản sao nếu cần giữ. Bạn vẫn muốn đăng xuất?", "Some changes could not be saved. Cancel and export a backup to keep them. Sign out anyway?"))) return;
-                } else if (writing && !window.confirm(t("Bạn đang có bài viết dở. Đăng nhập lại để viết tiếp; đồng hồ đang chạy sẽ không dừng. Đăng xuất?", "You have an unfinished essay. Sign in again to continue; a running timer does not stop. Sign out?"))) return;
+                if (writing && !window.confirm(t("Bạn đang có bài viết dở. Đăng nhập lại để viết tiếp; đồng hồ đang chạy sẽ không dừng. Đăng xuất?", "You have an unfinished essay. Sign in again to continue; a running timer does not stop. Sign out?"))) return;
                 void onSignOut();
               }}
             >
@@ -183,13 +182,6 @@ export function AppShell({ children, account, googleEnabled, onSignOut, signingO
         <p>{googleNotice}</p>
         <button onClick={() => setGoogleResult(null)}>{t("Đóng", "Dismiss")}</button>
       </div>}
-      {storageError && (
-        <div className="storage-alert" role="alert">
-          <AlertTriangle size={20} />
-          <p>{storageError}</p>
-          <button onClick={() => setSettingsOpen(true)}>{t("Mở cài đặt", "Open settings")}</button>
-        </div>
-      )}
       <main id="main-content">
         {ready ? (
           children

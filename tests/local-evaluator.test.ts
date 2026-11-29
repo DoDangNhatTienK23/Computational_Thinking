@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createLocalEvaluator, LocalEvaluationError } from "../src/services/local-evaluator";
-import { evaluationSchema, stateSchema } from "../src/domain/models";
-import { createSeed } from "../src/data/seed";
+import { evaluationSchema } from "../src/domain/models";
+import { sampleSubmissions } from "../src/data/seed";
 
 const token = "local-test-token-0123456789abcdef0123456789";
 const response = {
@@ -73,10 +73,9 @@ test("local configuration rejects public hosts, embedded credentials, and missin
   assert.throws(() => createLocalEvaluator("http://127.0.0.1:8001", undefined), LocalEvaluationError);
 });
 
-test("old stored reports still parse and local AI feedback survives save/load", () => {
-  const state = createSeed();
-  assert.equal(stateSchema.parse(state).submissions[0].evaluation.provider, "curated-demo");
-  state.submissions[0].evaluation = { ...state.submissions[0].evaluation, provider: "local-mistral", ...response, findings: [] };
-  const restored = stateSchema.parse(JSON.parse(JSON.stringify(state)));
-  assert.equal(restored.submissions[0].evaluation.rawFeedback, response.rawFeedback);
+test("sample reports and local AI feedback match the report schema", () => {
+  const [sample] = sampleSubmissions();
+  assert.equal(evaluationSchema.parse(sample.evaluation).provider, "curated-demo");
+  const stored = { ...sample.evaluation, provider: "local-mistral", ...response, findings: [] };
+  assert.equal(evaluationSchema.parse(JSON.parse(JSON.stringify(stored))).rawFeedback, response.rawFeedback);
 });

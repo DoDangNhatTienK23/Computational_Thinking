@@ -306,6 +306,7 @@ test("grading queue and reports on a real database", { skip: !url && "đặt TES
       assert.equal(Number(left), 0);
     });
   } finally {
+    await pool.query("DELETE FROM audit_logs WHERE user_id = ANY($1::uuid[])", [users]);
     await pool.query("DELETE FROM users WHERE id = ANY($1::uuid[])", [users]);
     await pool.end();
   }

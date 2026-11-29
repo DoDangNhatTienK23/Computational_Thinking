@@ -19,7 +19,7 @@ import { WritingApiError, requestRandomPrompt } from "@/services/writing-api";
 import { Badge, Button, EmptyState, PageIntro } from "@/components/ui";
 
 export default function Library() {
-  const { state, toggleBookmark, syncError } = useLearning();
+  const { bookmarks, toggleBookmark, syncError } = useLearning();
   const { prompts } = useCatalog();
   const { t } = useLocale();
   const [search, setSearch] = useState("");
@@ -37,12 +37,12 @@ export default function Library() {
           (topic === "all" || p.topic === topic) &&
           (type === "all" || p.type === type) &&
           (difficulty === "all" || String(p.difficulty) === difficulty) &&
-          (!savedOnly || state.bookmarks.includes(p.id)) &&
+          (!savedOnly || bookmarks.includes(p.id)) &&
           `${p.title} ${p.text} ${p.topic}`
             .toLocaleLowerCase("vi")
             .includes(search.toLocaleLowerCase("vi")),
       ),
-    [prompts, search, topic, type, difficulty, savedOnly, state.bookmarks],
+    [prompts, search, topic, type, difficulty, savedOnly, bookmarks],
   );
   return (
     <div className="container page-body">
@@ -147,7 +147,7 @@ export default function Library() {
           onClick={() => setSavedOnly((v) => !v)}
           aria-pressed={savedOnly}
         >
-          <Bookmark size={16} fill={savedOnly ? "currentColor" : "none"} /> {t("Đã lưu", "Saved")} ({prompts.filter((p) => state.bookmarks.includes(p.id)).length})
+          <Bookmark size={16} fill={savedOnly ? "currentColor" : "none"} /> {t("Đã lưu", "Saved")} ({prompts.filter((p) => bookmarks.includes(p.id)).length})
         </button>
       </div>
       {syncError && <p className="inline-warning mb-5" role="alert">{syncError}</p>}
@@ -181,18 +181,18 @@ export default function Library() {
                 <Badge>{p.topic}</Badge>
                 <button
                   aria-label={
-                    state.bookmarks.includes(p.id)
+                    bookmarks.includes(p.id)
                       ? `${t("Bỏ lưu", "Unsave")} ${p.title}`
                       : `${t("Lưu", "Save")} ${p.title}`
                   }
-                  aria-pressed={state.bookmarks.includes(p.id)}
-                  className={`icon-button ${state.bookmarks.includes(p.id) ? "green-text" : "muted"}`}
+                  aria-pressed={bookmarks.includes(p.id)}
+                  className={`icon-button ${bookmarks.includes(p.id) ? "green-text" : "muted"}`}
                   onClick={() => void toggleBookmark(p.id)}
                 >
                   <Bookmark
                     size={18}
                     fill={
-                      state.bookmarks.includes(p.id) ? "currentColor" : "none"
+                      bookmarks.includes(p.id) ? "currentColor" : "none"
                     }
                   />
                 </button>

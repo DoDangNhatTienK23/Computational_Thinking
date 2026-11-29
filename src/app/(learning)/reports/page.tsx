@@ -11,7 +11,7 @@ import { AwaitingEssays } from "@/components/grading-status";
 import { useCatalog } from "@/components/catalog-provider";
 
 export default function Reports() {
-  const { state } = useLearning();
+  const { submissions: all, attempts } = useLearning();
   const { getPrompt } = useCatalog();
   const { t } = useLocale();
   const [filter, setFilter] = useState("all");
@@ -20,10 +20,10 @@ export default function Reports() {
   const [to, setTo] = useState("");
   const [topic, setTopic] = useState("");
   const [page, setPage] = useState(1);
-  const personal = state.submissions.filter((s) => !s.isDemo);
-  const topics = [...new Set(state.submissions.map((s) => getPrompt(s.promptId)?.topic).filter(Boolean))].sort();
+  const personal = all.filter((s) => !s.isDemo);
+  const topics = [...new Set(all.map((s) => getPrompt(s.promptId)?.topic).filter(Boolean))].sort();
   const invalidRange = !!from && !!to && from > to;
-  const submissions = state.submissions.filter((s) => {
+  const submissions = all.filter((s) => {
     const prompt = getPrompt(s.promptId);
     const created = new Date(s.createdAt);
     const date = `${created.getFullYear()}-${String(created.getMonth() + 1).padStart(2, "0")}-${String(created.getDate()).padStart(2, "0")}`;
@@ -50,7 +50,7 @@ export default function Reports() {
       <div className="stats-row">
         {[
           { icon: Files, value: personal.length, label: t("Bài tự viết", "Your essays"), detail: t("Tách riêng dữ liệu mẫu", "Sample data excluded") },
-          { icon: Dumbbell, value: state.attempts.length, label: t("Bài luyện đã hoàn thành", "Completed practice"), detail: t("Có tự rà soát theo checklist", "With checklist self-review") },
+          { icon: Dumbbell, value: attempts.filter((a) => a.status === "done").length, label: t("Bài luyện đã hoàn thành", "Completed practice"), detail: t("Có tự rà soát theo checklist", "With checklist self-review") },
           { icon: FileCheck2, value: personal.filter((s) => !!s.revisionOf).length, label: t("Phiên bản tự sửa", "Your revisions"), detail: t("Bản nộp gốc được giữ nguyên", "Original submissions are preserved") },
         ].map((stat) => (
           <div key={stat.label} className="panel stat-card"><span className="stat-icon"><stat.icon size={21} /></span><div><span className="muted text-sm">{stat.label}</span><strong>{stat.value}</strong><span className="text-xs muted">{stat.detail}</span></div></div>

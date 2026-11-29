@@ -36,7 +36,7 @@ import {
   type Finding,
 } from "@/domain/models";
 import { useCatalog } from "./catalog-provider";
-import { weekStart } from "@/domain/roadmap";
+import { PracticeApiError, refreshRoadmap } from "@/services/practice-api";
 
 const limitationTexts: Record<LimitationId, [string, string]> = {
   uncalibrated: ["Mô hình thử nghiệm, chưa hiệu chuẩn với giám khảo.", "Experimental model, not calibrated against examiners."],
@@ -65,7 +65,9 @@ function HighlightedText({
   );
 }
 export function ReportDetail({ id }: { id: string }) {
-  const { state, dispatch, storageError } = useLearning();
+  const { submissions, attempts, markViewed } = useLearning();
+  // Báo cáo mẫu: đánh giá chỉ giữ trên màn hình này.
+  const [sampleVotes, setSampleVotes] = useState<Record<string, { rating: "helpful" | "unhelpful" | null; reported: boolean; note: string }>>({});
   const { records, open, remove, rate: sendRating } = useSubmissions();
   const record = records.find((item) => item.id === id);
   const [busy, setBusy] = useState(false);
@@ -91,19 +93,15 @@ export function ReportDetail({ id }: { id: string }) {
   const [issueOpen, setIssueOpen] = useState(false);
   const [note, setNote] = useState("");
   const [feedbackMessage, setFeedbackMessage] = useState("");
-  const [roadmapError, setRoadmapError] = useState(false);
+  const [roadmapError, setRoadmapError] = useState("");
   const [mobileTab, setMobileTab] = useState("feedback");
-  const submission = state.submissions.find((s) => s.id === id);
-  useEffect(() => {
-    if (submission && !state.reportViews.includes(id))
-      dispatch({ type: "report/view", id });
-  }, [id, submission, state.reportViews, dispatch]);
+  const submission = submissions.find((s) => s.id === id);
   // Mở báo cáo thì hỏi lại máy chủ: ghi nhận đã xem, và tìm bài mới nộp ở thiết bị khác.
   const sample = !!submission?.isDemo;
   useEffect(() => {
     if (sample) return;
-    void open(id).then(() => setLooked({ id, failed: false }), () => setLooked({ id, failed: true }));
-  }, [id, sample, open, attempt]);
+    void open(id).then(() => { setLooked({ id, failed: false }); markViewed(id); }, () => setLooked({ id, failed: true }));
+  }, [id, sample, open, attempt, markViewed]);
   useEffect(() => {
     if (submission?.evaluation.provider === "local-mistral" && criterionIds.includes(requestedCriterion)) {
       document.getElementById(`criterion-${requestedCriterion}`)?.scrollIntoView({ block: "start" });
@@ -143,34 +141,26 @@ export function ReportDetail({ id }: { id: string }) {
   const selected = findings.find((f) => f.id === findingId) ?? findings[0];
   const completed =
     selected &&
-    state.attempts.some(
-      (a) => a.submissionId === id && a.findingId === selected.id,
+    attempts.some(
+      (a) => a.status === "done" && a.feedback?.id === selected.id,
     );
+  const suggested = attempts.filter((a) => a.feedback?.submissionId === id && a.status !== "skipped" && a.content);
+  const practiceHref = (findingKey: string) => sample ? `/practice?sample=${findingKey}` : `/practice?feedback=${findingKey}`;
   const ratings = record?.report?.ratings ?? {};
-  /** Báo cáo mẫu chỉ lưu đánh giá trong trình duyệt; báo cáo thật lưu trên máy chủ. */
+  /** Báo cáo thật lưu đánh giá trên máy chủ. */
   function ratingOf(findingKey: string) {
-    if (!submission!.isDemo) {
-      const saved = ratings[findingKey];
-      return { rating: saved?.rating ?? null, reported: saved?.reported ?? false, note: saved?.note ?? "" };
-    }
-    const key = `${id}:${findingKey}`;
-    const local = state.feedbackVotes[key];
-    return {
-      rating: local === "issue" ? null : local ?? null,
-      reported: local === "issue",
-      note: state.feedbackNotes[key] ?? "",
-    };
+    const saved = submission!.isDemo ? sampleVotes[findingKey] : ratings[findingKey];
+    return { rating: saved?.rating ?? null, reported: saved?.reported ?? false, note: saved?.note ?? "" };
   }
   const vote = selected ? ratingOf(selected.id) : null;
   async function rate(choice: "helpful" | "unhelpful" | "issue", finding = selected) {
     if (!finding || busy) return;
     setFindingId(finding.id);
     if (submission!.isDemo) {
-      const saved = dispatch({ type: "finding/vote", submissionId: id, findingId: finding.id, vote: choice, ...(choice === "issue" ? { note } : {}) });
-      setFeedbackMessage(saved
-        ? t("Đây là báo cáo mẫu nên phản hồi chỉ lưu trên trình duyệt này.", "This is a sample report, so feedback stays in this browser.")
-        : t("Trình duyệt chưa lưu được phản hồi. Hãy thử lại.", "The browser could not save your feedback. Please try again."));
-      if (saved) setIssueOpen(false);
+      const previous = ratingOf(finding.id);
+      setSampleVotes({ ...sampleVotes, [finding.id]: choice === "issue" ? { ...previous, reported: true, note } : { ...previous, rating: choice } });
+      setFeedbackMessage(t("Đây là báo cáo mẫu nên phản hồi không được lưu.", "This is a sample report, so feedback is not saved."));
+      setIssueOpen(false);
       return;
     }
     setBusy(true);
@@ -189,8 +179,7 @@ export function ReportDetail({ id }: { id: string }) {
     setBusy(true);
     setDeleteError("");
     try {
-      if (!submission!.isDemo) await remove(id);
-      dispatch({ type: "submission/delete", id });
+      await remove(id);
       router.push("/reports");
     } catch {
       setDeleteError(t("Chưa xóa được bài. Hãy kiểm tra kết nối và thử lại.", "The essay was not deleted. Check your connection and try again."));
@@ -201,7 +190,7 @@ export function ReportDetail({ id }: { id: string }) {
     const saved = ratingOf(finding.id);
     return <div className="annotation-actions feedback-votes">
       <div>
-        <Link className="text-link" href={`/practice?submission=${id}&finding=${finding.id}`}>{t("Luyện điểm này", "Practise this point")}</Link>
+        <Link className="text-link" href={practiceHref(finding.id)}>{t("Luyện điểm này", "Practise this point")}</Link>
         <button aria-pressed={saved.rating === "helpful"} disabled={busy} onClick={() => rate("helpful", finding)}>{t("Hữu ích", "Helpful")}</button>
         <button aria-pressed={saved.rating === "unhelpful"} disabled={busy} onClick={() => rate("unhelpful", finding)}>{t("Không hữu ích", "Not helpful")}</button>
         <button aria-pressed={saved.reported} onClick={() => { setFindingId(finding.id); setNote(saved.note); setFeedbackMessage(""); setIssueOpen(true); }}>{saved.reported ? t("Đã báo lỗi", "Issue reported") : t("Báo lỗi chấm", "Report an assessment issue")}</button>
@@ -266,13 +255,13 @@ export function ReportDetail({ id }: { id: string }) {
           >
             <Download size={18} />
           </button>
-          <button
+          {!submission.isDemo && <button
             className="icon-button danger-text"
             aria-label={t("Xóa bài viết", "Delete essay")}
             onClick={() => setDeleteOpen(true)}
           >
             <Trash2 size={18} />
-          </button>
+          </button>}
           <Link
             href={`/workspace?prompt=${submission.promptId}&revision=${id}`}
             className="btn btn-secondary"
@@ -302,12 +291,18 @@ export function ReportDetail({ id }: { id: string }) {
           </h2>
           <p className="whitespace-pre-line" lang={mistral ? (translated?.overall ? "vi" : "en") : undefined}>{summary}</p>
           {!submission.isDemo && <div className="mt-4">
-            <Button onClick={() => {
-              const saved = dispatch({ type: "roadmap/create", week: weekStart(), submissionId: submission.id });
-              setRoadmapError(!saved);
-              if (saved) router.push("/plan");
+            <Button disabled={busy} onClick={async () => {
+              setBusy(true);
+              setRoadmapError("");
+              try {
+                await refreshRoadmap(submission.id);
+                router.push("/plan");
+              } catch (problem) {
+                setRoadmapError(problem instanceof PracticeApiError ? problem.message : t("Chưa cập nhật được lộ trình. Hãy thử lại.", "The plan could not be updated. Try again."));
+                setBusy(false);
+              }
             }}>{t("Đến với lộ trình học", "Go to my learning plan")} <ArrowRight size={16} /></Button>
-            {roadmapError && <p role="alert">{t("Chưa lưu được lộ trình. Hãy thử lại.", "The plan could not be saved. Try again.")}</p>}
+            {roadmapError && <p role="alert">{roadmapError}</p>}
           </div>}
           <p className="sample-explanation">
             {t("Nguồn kết quả", "Result provider")}: {submission.evaluation.provider === "curated-demo" ? t("Báo cáo mẫu biên soạn sẵn", "Curated demonstration") : mistral ? t("Mistral 7B chấm và giải thích điểm. Qwen dịch phần nhận xét sang tiếng Việt", "Mistral 7B scores and explains the bands. Qwen translates the feedback into Vietnamese") : hasBreakdown ? t("Báo cáo cũ · Mistral chấm điểm, Qwen viết nhận xét riêng", "Earlier report · Mistral scored and Qwen wrote separate feedback") : localAI ? t("Mistral local · Chưa hiệu chuẩn với giám khảo", "Local Mistral · Not calibrated against examiners") : t("Kiểm tra cơ bản · Không chấm band", "Basic checks · No band estimate")}.
@@ -488,7 +483,6 @@ export function ReportDetail({ id }: { id: string }) {
                     <button className={vote?.reported ? "is-active" : ""} onClick={() => { setNote(vote?.note ?? ""); setFeedbackMessage(""); setIssueOpen(true); }}><Flag size={14} />{vote?.reported ? t("Đã báo lỗi", "Issue reported") : t("Báo lỗi chấm", "Report an assessment issue")}</button>
                   </div>
                   {feedbackMessage && <p role="status">{feedbackMessage}</p>}
-                  {storageError && <p role="alert">{storageError}</p>}
                   {(vote?.rating || vote?.reported) && !feedbackMessage && <p className="muted text-xs">{t("Phản hồi đã được ghi nhận.", "Your feedback is recorded.")}</p>}
                 </div>
               </>
@@ -513,7 +507,7 @@ export function ReportDetail({ id }: { id: string }) {
                   : t("Một bài luyện ngắn gắn trực tiếp với câu trong bài của bạn.", "A short practice linked directly to evidence in this essay.")}
               </p>
               <Link
-                href={`/practice?submission=${id}&finding=${selected.id}`}
+                href={practiceHref(selected.id)}
                 className="btn btn-primary w-full"
               >
                 {completed ? <Check size={15} /> : <FilePenLine size={15} />}
@@ -529,13 +523,27 @@ export function ReportDetail({ id }: { id: string }) {
         <h2>{t("Hướng cải thiện", "Areas to improve")}</h2>
         <p className="finding-explanation whitespace-pre-wrap mt-4" lang={translated?.improvement ? "vi" : "en"}>{improvement}</p>
       </section>}
+      {suggested.length > 0 && <section className="panel p-6 mt-6" aria-labelledby="suggested-practice">
+        <h2 id="suggested-practice">{t("Bài luyện đề xuất", "Suggested practice")}</h2>
+        {suggested.slice(0, 4).map((item) => (
+          <div key={item.id} className="mt-4 border-t pt-4">
+            <div className="flex items-center justify-between flex-wrap gap-3">
+              <strong>{item.title}</strong>
+              <Link className="text-link" href={`/practice?attempt=${item.id}`}>{item.status === "done" ? t("Xem lại", "Review") : t("Làm bài", "Practise")} <ArrowRight size={14} /></Link>
+            </div>
+            <p className="muted text-sm mt-2">{t("Vì sao chọn", "Why this one")}: {criteria[item.feedback!.criterion].short} · {item.feedback!.title}</p>
+            <p className="muted text-sm">{t("Kỹ năng cải thiện", "Skill")}: {item.skillName}</p>
+            <p className="muted text-sm">{t("Xem là tiến bộ khi bài viết mới trên đề khác không còn bị nhắc điểm này.", "Counts as progress when a new essay on another prompt no longer gets this comment.")}</p>
+          </div>
+        ))}
+      </section>}
       {submission.evaluation.rawFeedback && <details className="panel p-6 mt-6">
         <summary>{t("Xem toàn bộ phản hồi gốc của Mistral (tiếng Anh)", "View the full original Mistral feedback (English)")}</summary>
         <div className="finding-explanation whitespace-pre-wrap mt-4" lang="en">{submission.evaluation.rawFeedback}</div>
       </details>}
       <Modal open={issueOpen} onClose={() => setIssueOpen(false)} title={t("Báo lỗi chấm", "Report an assessment issue")}>
         <p className="muted mb-4">{submission.isDemo
-          ? t("Đây là báo cáo mẫu nên ghi chú chỉ lưu trên trình duyệt này.", "This is a sample report, so the note stays in this browser.")
+          ? t("Đây là báo cáo mẫu nên ghi chú không được lưu.", "This is a sample report, so the note is not saved.")
           : t("Báo lỗi và ghi chú được lưu để quản trị viên xem. Điểm số không thay đổi.", "Your report and note are saved for an administrator to review. Scores do not change.")}</p>
         <label className="field-label" htmlFor="feedback-note">{t("Ghi chú (không bắt buộc)", "Note (optional)")}</label>
         <textarea id="feedback-note" className="input" rows={5} maxLength={1000} value={note} onChange={(event) => setNote(event.target.value)} aria-describedby="feedback-note-limit" />
@@ -549,9 +557,7 @@ export function ReportDetail({ id }: { id: string }) {
         title={t("Xóa bài viết này?", "Delete this essay?")}
       >
         <p className="muted">
-          {submission.isDemo
-            ? t("Bài mẫu và bài luyện liên quan sẽ bị xóa khỏi trình duyệt này.", "The sample essay and its practice will be removed from this browser.")
-            : t("Bài viết, bản nháp, báo cáo và đánh giá phản hồi sẽ bị xóa vĩnh viễn khỏi tài khoản; bài luyện liên quan bị xóa khỏi trình duyệt này. Thao tác này không thể hoàn tác.", "The essay, its drafts, report and feedback ratings will be permanently deleted from your account, and related practice from this browser. This cannot be undone.")}
+          {t("Bài viết, bản nháp, báo cáo, nhận xét và đánh giá của bạn sẽ bị xóa vĩnh viễn; lượt chấm đang chờ bị hủy. Câu trả lời bài luyện đã làm được giữ nhưng không còn nối với bài viết. Không thể hoàn tác.", "The essay, drafts, report, feedback and ratings are permanently deleted, and any pending grading is cancelled. Practice answers are kept but no longer linked to the essay. This cannot be undone.")}
         </p>
         {deleteError && <p role="alert" className="inline-warning mt-4">{deleteError}</p>}
         <div className="flex justify-end gap-3 mt-6">

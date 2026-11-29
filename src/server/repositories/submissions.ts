@@ -2,6 +2,8 @@
 import { MAX_RUNS_PER_SUBMISSION, type FeedbackRating, type RatingInput, type SubmissionRecord } from "../../domain/submissions";
 import { toEvaluation, type FeedbackRow, type ScoreRow } from "../grading/records";
 import { queueRun } from "./assessment-queue";
+import { writeAudit } from "./audit";
+import { lockLearner, refreshSkillStates } from "./practice";
 import { inTransaction, type Connectable, type Queryable } from "./queryable";
 
 const HISTORY_LIMIT = 100;
@@ -152,6 +154,7 @@ export async function rateFeedback(pool: Connectable, userId: string, feedbackId
 export async function deleteSubmission(pool: Connectable, userId: string, submissionId: string): Promise<boolean> {
   if (!uuid.test(submissionId)) return false;
   return inTransaction(pool, async (db) => {
+    await lockLearner(db, userId);
     const { rows } = await db.query(
       "SELECT session_id FROM submissions WHERE id = $1 AND user_id = $2 FOR UPDATE",
       [submissionId, userId],
@@ -163,6 +166,8 @@ export async function deleteSubmission(pool: Connectable, userId: string, submis
       [userId, submissionId],
     );
     await db.query("DELETE FROM writing_sessions WHERE id = $1 AND user_id = $2", [rows[0].session_id, userId]);
+    await refreshSkillStates(db, userId);
+    await writeAudit(db, userId, "submission.deleted", "submissions", submissionId);
     return true;
   });
 }

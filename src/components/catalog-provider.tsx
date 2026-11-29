@@ -11,9 +11,8 @@ function build(catalog: Catalog) {
     prompts: catalog.prompts.filter((prompt) => prompt.available),
     /** Cả đề đã ẩn, để bài cũ vẫn hiện đúng tên. */
     getPrompt: (id: string) => byId.get(id),
+    /** Bài của ngân hàng, dùng để xem thử từ báo cáo mẫu. */
     getExercise: (skill: Finding["skill"], level: LevelId) => catalog.exercises[skill]?.[level],
-    /** Tên chung của kỹ năng, lấy từ bài luyện đầu tiên đang có. */
-    exerciseTitle: (skill: Finding["skill"]) => Object.values(catalog.exercises[skill] ?? {})[0]?.title,
   };
 }
 const CatalogContext = createContext<ReturnType<typeof build> | null>(null);

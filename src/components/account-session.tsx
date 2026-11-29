@@ -5,6 +5,7 @@ import { authClient } from "@/auth/client";
 import { LearningProvider } from "./learning-provider";
 import { SubmissionsProvider } from "./submissions-provider";
 import type { SubmissionRecord } from "@/domain/submissions";
+import type { PracticeData } from "@/domain/practice";
 import { AppShell } from "./app-shell";
 import { CatalogProvider } from "./catalog-provider";
 import type { Catalog } from "@/domain/content";
@@ -14,12 +15,13 @@ import type { AccountData } from "@/server/repositories/account";
 
 export interface AccountUser { id: string; name: string; email: string; isAdmin: boolean }
 
-export function AccountSession({ user, account, catalog, openSession, submissions, googleEnabled, children }: {
+export function AccountSession({ user, account, catalog, openSession, submissions, practice, googleEnabled, children }: {
   user: AccountUser;
   account: AccountData;
   catalog: Catalog;
   openSession: SessionView | null;
   submissions: SubmissionRecord[];
+  practice: PracticeData;
   googleEnabled: boolean;
   children: ReactNode;
 }) {
@@ -54,7 +56,7 @@ export function AccountSession({ user, account, catalog, openSession, submission
       <div hidden={!sessionReady} inert={!sessionReady}>
         <CatalogProvider catalog={catalog}>
           <SubmissionsProvider key={user.id} initial={submissions}>
-          <LearningProvider key={user.id} userId={user.id} account={account}>
+          <LearningProvider key={user.id} account={account} practice={practice}>
             <WritingSessionProvider key={user.id} userId={user.id} initial={openSession}>
             {signOutError && <p className="storage-alert" role="alert">{signOutError}</p>}
             <AppShell account={user} googleEnabled={googleEnabled} onSignOut={signOut} signingOut={signingOut}>
