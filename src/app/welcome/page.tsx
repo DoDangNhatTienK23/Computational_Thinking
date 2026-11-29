@@ -65,7 +65,11 @@ export default async function WelcomePage() {
           ))}
         </ul>
       </main>
-      <footer className="welcome-footer container">{t("Bản thử nghiệm (POC) · Không phải điểm thi chính thức", "Proof of concept · Not an official exam score")}</footer>
+      <footer className="welcome-footer container">
+        {t("Bản thử nghiệm (POC) · Không phải điểm thi chính thức", "Proof of concept · Not an official exam score")}
+        {" · "}
+        <Link href="/privacy" className="text-link">{t("Chính sách quyền riêng tư", "Privacy policy")}</Link>
+      </footer>
     </div>
     </GuestLanguage>
   );

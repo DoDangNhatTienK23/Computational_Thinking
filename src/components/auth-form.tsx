@@ -19,7 +19,8 @@ function DataPolicy({ id }: { id: string }) {
       "Khi chấm, máy chấm của ứng dụng đọc bài và đề, rồi chấm bằng mô hình AI thử nghiệm chạy trên chính máy đó nếu được bật. Không gửi tới nhà cung cấp AI bên ngoài và không dùng để huấn luyện mô hình. Báo lỗi chấm bạn gửi có thể được quản trị viên xem.",
       "To assess an essay, the app's grading machine reads the essay and prompt, and uses an experimental AI model running on that same machine if enabled. Nothing is sent to an outside AI provider or used to train a model. An administrator may read the assessment issues you report.",
     )}{" "}
-    {t("Điểm và nhận xét AI có thể sai. Không nhập thông tin nhạy cảm vào bài viết.", "AI scores and comments can be wrong. Do not put sensitive information in your essays.")}
+    {t("Điểm và nhận xét AI có thể sai. Không nhập thông tin nhạy cảm vào bài viết.", "AI scores and comments can be wrong. Do not put sensitive information in your essays.")}{" "}
+    <Link className="text-link" href="/privacy" target="_blank">{t("Đọc chính sách quyền riêng tư", "Read the privacy policy")}</Link>
   </p>;
 }
 
