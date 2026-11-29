@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { profileSchema, type Profile } from "../../domain/models";
-import { writeAudit } from "./audit";
+import { keepErrorReportTrace, writeAudit } from "./audit";
 import { inTransaction, type Connectable, type Queryable } from "./queryable";
 
 export type { Profile };
@@ -86,6 +86,7 @@ export async function deleteAccountData(pool: Connectable, userId: string): Prom
     const user = await db.query("SELECT role FROM users WHERE id = $1 FOR UPDATE", [userId]);
     // Tài khoản quản trị không tự xóa, để hệ thống luôn còn người quản trị.
     if (!user.rows[0] || user.rows[0].role === "admin") return false;
+    await keepErrorReportTrace(db, { userId });
     await db.query("DELETE FROM verifications WHERE value = $1", [userId]);
     await db.query("DELETE FROM users WHERE id = $1", [userId]);
     await writeAudit(db, null, "user.deleted", "users", userId);

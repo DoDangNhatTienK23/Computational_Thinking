@@ -2,7 +2,7 @@
 import { MAX_RUNS_PER_SUBMISSION, type FeedbackRating, type RatingInput, type SubmissionRecord } from "../../domain/submissions";
 import { toEvaluation, type FeedbackRow, type ScoreRow } from "../grading/records";
 import { queueRun } from "./assessment-queue";
-import { writeAudit } from "./audit";
+import { keepErrorReportTrace, writeAudit } from "./audit";
 import { lockLearner, refreshSkillStates } from "./practice";
 import { inTransaction, type Connectable, type Queryable } from "./queryable";
 
@@ -160,6 +160,7 @@ export async function deleteSubmission(pool: Connectable, userId: string, submis
       [submissionId, userId],
     );
     if (!rows[0]) return false;
+    await keepErrorReportTrace(db, { submissionId });
     await db.query(
       `DELETE FROM learning_events WHERE user_id = $1 AND (entity_id = $2 OR entity_id IN (
           SELECT f.id FROM feedback_items f JOIN assessment_runs a ON a.id = f.run_id WHERE a.submission_id = $2))`,

@@ -204,13 +204,13 @@ compose.yaml                     # PostgreSQL local
 
 - Hồ sơ có email chỉ đọc, tên, band 4.0–9.0, ngày thi, ngôn ngữ Việt/Anh và tùy chọn ẩn danh tính trên thanh điều hướng.
 - Phòng viết tự lưu bản nháp lên máy chủ mỗi 10 giây, đồng hồ tính ở máy chủ, hỏi tiếp tục bài đang viết và mở xác nhận khi hết giờ. Mỗi học viên có tối đa một phiên đang viết. Mất mạng thì giữ tạm trên trình duyệt; hai thiết bị cùng sửa thì báo xung đột, không ghi đè.
-- Báo cáo lưu trong tài khoản, xem được trên thiết bị khác. Hữu ích, Không hữu ích và báo lỗi chấm lưu vào `feedback_ratings`; màn quản trị đọc báo lỗi chưa làm. Xóa bài sẽ xóa cả bản nháp, báo cáo và đánh giá.
+- Báo cáo lưu trong tài khoản, xem được trên thiết bị khác. Hữu ích, Không hữu ích và báo lỗi chấm lưu vào `feedback_ratings`; quản trị viên xem và xử lý báo lỗi ở `/admin`. Xóa bài sẽ xóa cả bản nháp, báo cáo và đánh giá.
 - Bài luyện lưu nháp vào tài khoản khi đang gõ; hoàn thành cần ít nhất 15 từ và đủ ba mục tự rà soát, không chấm tự động. Bỏ qua thì đề xuất bài khác cùng tiêu chí nếu còn.
 - Lộ trình lưu theo tuần (thứ Hai, giờ Việt Nam), mỗi hoạt động có lý do và trạng thái; đổi band mục tiêu thì nhắc cập nhật. Lịch sử có lọc ngày/chủ đề và phân trang; biểu đồ ưu tiên bài cá nhân đã có điểm, dữ liệu mẫu luôn có nhãn riêng.
 - Xóa hồ sơ trong Cài đặt: nhập lại mật khẩu (tài khoản Google phải vừa đăng nhập); xóa mọi dữ liệu cá nhân, nhật ký chỉ giữ mã đã xóa. Tài khoản quản trị không tự xóa.
 - Bài luyện có ba mức Nền tảng / Phát triển / Nâng cao, mỗi mức có trọng tâm, ví dụ và bài chuyển giao riêng (`src/data/lessons.ts`). Mức được chọn theo thứ tự: `level` do evaluator gắn cho từng nhận xét → điểm tiêu chí của bài → một band dưới mục tiêu khi chưa có đánh giá (`src/domain/practice.ts`).
-- `/prototype/admin` gồm sáu màn quản trị với dữ liệu giả lập: ngân hàng đề, duyệt nội dung, bài luyện, rubric, người dùng và báo lỗi. Mọi thay đổi trong màn này chỉ ở bộ nhớ trang và mất khi tải lại; không truy cập tài khoản hoặc bài viết thật.
+- `/admin` (chỉ tài khoản `role = 'admin'`) quản lý đề, bài luyện, duyệt nội dung, rubric, khóa/mở khóa người dùng và xem báo lỗi chấm. Sửa nội dung đã duyệt tạo bản mới chờ duyệt; mọi thao tác ghi `audit_logs`. Quản trị viên không xem bài viết của học viên, chỉ đoạn trích của nhận xét bị báo lỗi. Cấu hình rubric được lưu và gắn vào lượt chấm, nhưng mô hình AI chưa đọc cấu hình này.
 
-Chưa có dịch vụ AI cloud hoặc API quản trị thật. Local AI là bản thử trên máy cá nhân, xử lý một bài mỗi lần. Báo cáo mẫu chỉ để xem thử, không lưu gì. Tên đề, bài luyện và nội dung phản hồi được giữ nguyên ngôn ngữ biên soạn; các điều khiển chính có Việt/Anh. Không gán điểm band, độ tin cậy hay mức thành thạo giả cho kết quả kiểm tra cơ bản.
+Chưa có dịch vụ AI cloud. Local AI là bản thử trên máy cá nhân, xử lý một bài mỗi lần. Báo cáo mẫu chỉ để xem thử, không lưu gì. Tên đề, bài luyện và nội dung phản hồi được giữ nguyên ngôn ngữ biên soạn; các điều khiển chính có Việt/Anh. Không gán điểm band, độ tin cậy hay mức thành thạo giả cho kết quả kiểm tra cơ bản.
 
 Chạy kiểm tra bằng `npm test`, `npm run typecheck` và `npm run build`. Các test nằm trong `tests/`; không cần gọi AI thật để chạy chúng.

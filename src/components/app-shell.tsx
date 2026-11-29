@@ -168,8 +168,8 @@ export function AppShell({ children, account, googleEnabled, onSignOut, signingO
         <div className="container flex items-center justify-between gap-3">
           <span className="flex items-center gap-2">
             <span className="status-dot" />{" "}
-            {pathname.startsWith("/prototype/admin")
-              ? t("Quản trị · Nguyên mẫu", "Administration · Prototype")
+            {pathname.startsWith("/admin")
+              ? t("Quản trị", "Administration")
               : t("Không gian tự học", "Independent learning")}{" "}
             <span className="context-slash">/</span>
             <span className="context-detail">
@@ -210,7 +210,7 @@ export function AppShell({ children, account, googleEnabled, onSignOut, signingO
             <button onClick={() => setSettingsOpen(true)}>
               <Settings2 size={14} /> {t("Cài đặt & dữ liệu", "Settings & data")}
             </button>
-            {account.isAdmin && <Link href="/prototype/admin">{t("Quản trị · Nguyên mẫu", "Administration · Prototype")}</Link>}
+            {account.isAdmin && <Link href="/admin">{t("Quản trị", "Administration")}</Link>}
             <span>
               <ShieldCheck size={14} /> {t("POC · Không phải điểm thi chính thức", "POC · Not an official exam score")}
             </span>

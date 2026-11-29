@@ -8,5 +8,5 @@ export default async function ContinuePage() {
   await connection(); // phụ thuộc phiên và biến môi trường: không dựng sẵn lúc build
   const session = await getSession();
   if (!session) redirect("/sign-in");
-  redirect(isAdmin(session.user) ? "/prototype/admin" : "/");
+  redirect(isAdmin(session.user) ? "/admin" : "/");
 }

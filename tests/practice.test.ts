@@ -280,6 +280,7 @@ test("practice, roadmap and account deletion on a real database", { skip: !url &
       const feedbackId = (await loadSubmissions(pool, user))[0].report!.evaluation.findings[0].id;
       await rateFeedback(pool, user, feedbackId, { report: true, note: "wrong" });
       await regenerateRoadmap(pool, user, id);
+      const ratingId = (await pool.query("SELECT id FROM feedback_ratings WHERE user_id = $1", [user])).rows[0].id;
       await startSession(pool, user, { promptCode: code, mode: "practice", minutes: 20, revisionOf: id });
       assert.equal(await deleteAccountData(pool, user), true);
       for (const table of ["users", "writing_sessions", "submissions", "practice_attempts", "roadmap_plans", "learner_skill_states", "learning_events", "feedback_ratings", "prompt_history"]) {
@@ -289,7 +290,10 @@ test("practice, roadmap and account deletion on a real database", { skip: !url &
       assert.equal((await pool.query("SELECT count(*)::int AS n FROM assessment_runs WHERE submission_id = $1", [id])).rows[0].n, 0);
       const audit = await pool.query("SELECT action, user_id FROM audit_logs WHERE entity_id = $1", [user]);
       assert.deepEqual(audit.rows, [{ action: "user.deleted", user_id: null }]);
-      await pool.query("DELETE FROM audit_logs WHERE entity_id = $1", [user]);
+      // Báo lỗi chấm chỉ còn thông tin phiên bản; dọn cả dòng đó sau khi kiểm tra.
+      const trace = await pool.query("SELECT action, user_id FROM audit_logs WHERE entity_id = $1", [ratingId]);
+      assert.deepEqual(trace.rows, [{ action: "error_report.removed", user_id: null }]);
+      await pool.query("DELETE FROM audit_logs WHERE entity_id = ANY($1::uuid[])", [[user, ratingId]]);
     });
 
     await t.test("an administrator account is never deleted", async () => {
