@@ -1,5 +1,5 @@
 import { MIN_PRACTICE_WORDS, attemptActionInput } from "@/domain/practice";
-import { failure, json, withUser } from "@/server/api";
+import { failure, json, withLearner } from "@/server/api";
 import { getPool } from "@/server/db";
 import { updateAttempt } from "@/server/repositories/practice";
 
@@ -11,7 +11,7 @@ const failures = {
 } as const;
 
 export async function PATCH(request: Request, { params }: { params: Promise<{ id: string }> }) {
-  return withUser(request, async (userId) => {
+  return withLearner(request, async (userId) => {
     const parsed = attemptActionInput.safeParse(await request.json().catch(() => null));
     if (!parsed.success) return failure(422, "invalid", "Câu trả lời không hợp lệ hoặc quá dài.");
     const result = await updateAttempt(getPool(), userId, (await params).id, parsed.data);

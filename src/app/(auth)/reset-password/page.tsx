@@ -1,6 +1,9 @@
 import { ResetPasswordForm } from "@/components/password-forms";
+import { requestLanguage } from "@/server/language";
 
-export const metadata = { title: "Đặt mật khẩu mới" };
+export async function generateMetadata() {
+  return { title: (await requestLanguage()).t("Đặt mật khẩu mới", "Set a new password") };
+}
 
 export default async function ResetPasswordPage({ searchParams }: {
   searchParams: Promise<{ token?: string | string[]; error?: string }>;

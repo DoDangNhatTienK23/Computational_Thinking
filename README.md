@@ -177,6 +177,8 @@ Các test callback dùng danh tính Google giả lập ở ranh giới nhà cung
 
 Trang đăng nhập có liên kết **Quên mật khẩu?**. Email chứa liên kết dùng một lần, hiệu lực 1 giờ; đổi mật khẩu xong thì mọi phiên đăng nhập bị đăng xuất. Cấu hình gửi thư bằng `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD` (xem `.env.example`). Chưa cấu hình: `npm run dev` in liên kết ra terminal, còn `npm start` ẩn chức năng này.
 
+`MAIL_FROM` chỉ cần tên hiển thị (ví dụ `BandCraft Admin`), ứng dụng tự ghép với địa chỉ `SMTP_USER`; cũng nhận dạng đầy đủ `Tên <địa-chỉ>`.
+
 ## Cấu trúc
 
 ```text
@@ -209,6 +211,12 @@ compose.yaml                     # PostgreSQL local
 - Lộ trình lưu theo tuần (thứ Hai, giờ Việt Nam), mỗi hoạt động có lý do và trạng thái; đổi band mục tiêu thì nhắc cập nhật. Lịch sử có lọc ngày/chủ đề và phân trang; biểu đồ ưu tiên bài cá nhân đã có điểm, dữ liệu mẫu luôn có nhãn riêng.
 - Xóa hồ sơ trong Cài đặt: nhập lại mật khẩu (tài khoản Google phải vừa đăng nhập); xóa mọi dữ liệu cá nhân, nhật ký chỉ giữ mã đã xóa. Tài khoản quản trị không tự xóa.
 - Bài luyện có ba mức Nền tảng / Phát triển / Nâng cao, mỗi mức có trọng tâm, ví dụ và bài chuyển giao riêng (`src/data/lessons.ts`). Mức được chọn theo thứ tự: `level` do evaluator gắn cho từng nhận xét → điểm tiêu chí của bài → một band dưới mục tiêu khi chưa có đánh giá (`src/domain/practice.ts`).
+- Khách chưa đăng nhập thấy trang giới thiệu `/welcome`. Hai vai trò tách hẳn: học viên không vào được `/admin`, quản trị viên mở trang học viên thì được chuyển về `/admin`.
+- API phân quyền theo đường dẫn: `/api/admin/...` chỉ quản trị viên, `/api/me/...` mọi tài khoản cho hồ sơ của chính mình, còn lại chỉ học viên (`withLearner`). `tests/api-guards.test.ts` kiểm tra mọi route.
+- Giao diện có tiếng Việt và tiếng Anh. Chữ trên giao diện dùng `t("…", "…")`; thông báo lỗi API và câu do hệ thống lưu bằng tiếng Việt được dịch ở `src/domain/system-text.ts` (thêm thông báo mới thì thêm bản dịch, test sẽ nhắc). Đề, bài luyện, tên kỹ năng, báo cáo mẫu và nhận xét AI là nội dung, hiển thị đúng như đã lưu.
+- Sáng/tối: nút gạt trên thanh điều hướng, nhớ theo trình duyệt. Màu trong CSS viết bằng `light-dark(sáng, tối)`; nền đậm dùng `--forest-solid`, `--green-solid`.
+- **Xuất dữ liệu** mở `/export`: bấm **Lưu thành PDF** rồi chọn máy in PDF của trình duyệt; vẫn tải được JSON.
+- Mỗi màn quản trị có địa chỉ riêng: `/admin`, `/admin/review`, `/admin/exercises`, `/admin/rubrics`, `/admin/users`, `/admin/reports`.
 - `/admin` (chỉ tài khoản `role = 'admin'`) quản lý đề, bài luyện, duyệt nội dung, rubric, khóa/mở khóa người dùng và xem báo lỗi chấm. Sửa nội dung đã duyệt tạo bản mới chờ duyệt; mọi thao tác ghi `audit_logs`. Quản trị viên không xem bài viết của học viên, chỉ đoạn trích của nhận xét bị báo lỗi. Cấu hình rubric được lưu và gắn vào lượt chấm, nhưng mô hình AI chưa đọc cấu hình này.
 
 Chưa có dịch vụ AI cloud. Local AI là bản thử trên máy cá nhân, xử lý một bài mỗi lần. Báo cáo mẫu chỉ để xem thử, không lưu gì. Tên đề, bài luyện và nội dung phản hồi được giữ nguyên ngôn ngữ biên soạn; các điều khiển chính có Việt/Anh. Không gán điểm band, độ tin cậy hay mức thành thạo giả cho kết quả kiểm tra cơ bản.

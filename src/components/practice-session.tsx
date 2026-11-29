@@ -13,6 +13,7 @@ import { levelForBand } from "@/domain/level";
 import { criteria, levels } from "@/domain/models";
 import { isOpen, type Attempt, type AttemptActionInput, type OpenAttemptInput } from "@/domain/practice";
 import { PracticeApiError } from "@/services/practice-api";
+import { systemText } from "@/domain/system-text";
 
 /** Chờ ngừng gõ chừng này rồi mới lưu nháp. */
 const DRAFT_DELAY_MS = 1500;
@@ -317,7 +318,7 @@ function SamplePage({ findingId }: { findingId: string }) {
 
 function PracticeList() {
   const { attempts } = useLearning();
-  const { t } = useLocale();
+  const { language, t } = useLocale();
   const open = attempts.filter((a) => isOpen(a.status) && a.content);
   const done = attempts.filter((a) => a.status === "done");
   const labels = {
@@ -331,7 +332,7 @@ function PracticeList() {
       <h2>{title}</h2>
       {list.map((attempt) => (
         <div key={attempt.id} className="flex items-center justify-between flex-wrap gap-3 mt-4">
-          <span><strong>{attempt.title}</strong><span className="muted text-sm block">{criteria[attempt.criterion].short}{attempt.feedback ? ` · ${attempt.feedback.title}` : ""}</span></span>
+          <span><strong>{attempt.title}</strong><span className="muted text-sm block">{t(criteria[attempt.criterion].short, criteria[attempt.criterion].name)}{attempt.feedback ? ` · ${systemText(attempt.feedback.title, language)}` : ""}</span></span>
           <span className="flex items-center gap-3">
             <Badge tone={attempt.status === "done" ? "green" : "neutral"}>{labels[attempt.status]}</Badge>
             <Link className="text-link" href={`/practice?attempt=${attempt.id}`}>{attempt.status === "done" ? t("Xem lại", "Review") : t("Làm bài", "Practise")} <ArrowRight size={14} /></Link>

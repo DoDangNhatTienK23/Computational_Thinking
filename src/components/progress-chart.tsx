@@ -4,7 +4,7 @@ import { criterionIds, type Submission } from "@/domain/models";
 import { Badge } from "./ui";
 import { useLocale } from "./locale";
 
-const colors = ["#006c49", "#a77c36", "#718bb4", "#a88eba"];
+const colors = ["var(--chart-1)", "var(--chart-2)", "var(--chart-3)", "var(--chart-4)"];
 export function ProgressChart({
   submissions,
   target,
@@ -70,7 +70,7 @@ export function ProgressChart({
                 x2="690"
                 y1={y(v)}
                 y2={y(v)}
-                stroke="#e7e9ef"
+                style={{ stroke: "var(--border)" }}
                 strokeDasharray="3 5"
               />
               <text x="18" y={y(v) + 4} className="chart-axis">
@@ -111,7 +111,7 @@ export function ProgressChart({
                     })
                     .join(" ")}
                   fill="none"
-                  stroke={colors[ki]}
+                  style={{ stroke: colors[ki] }}
                   strokeWidth="3"
                   strokeLinejoin="round"
                   strokeLinecap="round"
@@ -124,8 +124,7 @@ export function ProgressChart({
                     cx={x(i)}
                     cy={y(score)}
                     r="4.5"
-                    fill="white"
-                    stroke={colors[ki]}
+                    style={{ fill: "var(--paper)", stroke: colors[ki] }}
                     strokeWidth="2.5"
                   >
                     <title>

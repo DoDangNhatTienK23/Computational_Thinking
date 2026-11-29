@@ -358,7 +358,7 @@ export default function Dashboard() {
             </div>
             <div className="drill-teaser">
               <span className="eyebrow flex gap-2 items-center">
-                <Lightbulb size={17} /> GỢI Ý CHO HÔM NAY
+                <Lightbulb size={17} /> {t("GỢI Ý CHO HÔM NAY", "TODAY'S TIP")}
               </span>
               <h3>
                 {t("Đừng chỉ nói “quan trọng”.", "Go beyond saying important.")}

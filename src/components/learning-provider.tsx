@@ -8,6 +8,8 @@ import { gradedSubmissions } from "@/domain/submissions";
 import { sendBookmark, sendProfile } from "@/services/account-api";
 import { fetchPractice, requestAttempt, sendAttempt } from "@/services/practice-api";
 import type { AccountData } from "@/server/repositories/account";
+import { rememberLanguage } from "@/domain/language";
+import { LanguageContext } from "./locale";
 import { useSubmissions } from "./submissions-provider";
 
 interface LearningContextValue extends PracticeData {
@@ -40,6 +42,9 @@ export function LearningProvider({ children, account, practice: initial }: {
   const saved = useRef(account.bookmarks);
   const bookmarkQueue = useRef(Promise.resolve());
   const submissions = useMemo(() => [...gradedSubmissions(records), ...samples], [records, samples]);
+
+  // Trang đăng nhập sau khi đăng xuất vẫn dùng ngôn ngữ này.
+  useEffect(() => rememberLanguage(profile.language), [profile.language]);
 
   const refreshPractice = useCallback(async () => setPractice(await fetchPractice()), []);
   // Có báo cáo mới hoặc bài bị xóa: tải lại gợi ý bài luyện và mức kỹ năng.
@@ -110,7 +115,7 @@ export function LearningProvider({ children, account, practice: initial }: {
       ...practice, profile, bookmarks, submissions, syncError,
       saveProfile, toggleBookmark, markViewed, refreshPractice, openPractice, savePractice,
     }}>
-      {children}
+      <LanguageContext.Provider value={profile.language}>{children}</LanguageContext.Provider>
     </LearningContext.Provider>
   );
 }

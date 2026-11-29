@@ -12,10 +12,11 @@ import { criteria, levels } from "@/domain/models";
 import { isOpen } from "@/domain/practice";
 import type { PlanActivity, Roadmap } from "@/domain/roadmap";
 import { fetchRoadmap, refreshRoadmap } from "@/services/practice-api";
+import { systemText } from "@/domain/system-text";
 
 export default function PlanPage() {
   const { profile, attempts, refreshPractice } = useLearning();
-  const { t } = useLocale();
+  const { language, t } = useLocale();
   const { session: writing } = useWritingSession();
   const { getPrompt } = useCatalog();
   const [roadmap, setRoadmap] = useState<Roadmap | null>(null);
@@ -92,12 +93,12 @@ export default function PlanPage() {
               <div className="plan-step-content">
                 <div className="flex items-center flex-wrap gap-3 mb-3">
                   <Badge tone={done ? "green" : "neutral"}>{statusLabels[activity.status]}</Badge>
-                  {activity.practice && <Badge>{criteria[activity.practice.criterion].short}</Badge>}
+                  {activity.practice && <Badge>{t(criteria[activity.practice.criterion].short, criteria[activity.practice.criterion].name)}</Badge>}
                   {activity.level && <Badge>{t(`Mức ${levels[activity.level].name}`, `${levels[activity.level].nameEn} level`)}</Badge>}
                   <span className="text-xs muted flex gap-1 items-center"><Clock3 size={13} />{t(`Khoảng ${minutes} phút`, `About ${minutes} minutes`)}</span>
                 </div>
                 <h2>{title}</h2>
-                {activity.reason && <p className="step-reason"><Info size={15} /><span>{activity.reason}</span></p>}
+                {activity.reason && <p className="step-reason"><Info size={15} /><span>{systemText(activity.reason, language)}</span></p>}
                 {href && <Link className="text-link" href={href}>{done ? t("Xem lại", "Review") : t("Bắt đầu hoạt động", "Start activity")}<ArrowRight size={15} /></Link>}
               </div>
               <PenLine className="plan-step-icon" size={22} />
@@ -108,7 +109,7 @@ export default function PlanPage() {
           {plan && <div className="plan-goal">
             <span className="eyebrow">{t("MỤC TIÊU TUẦN", "WEEKLY GOAL")}</span>
             <div className="plan-band">{(plan.targetBand ?? profile.targetBand).toFixed(1)}<span>{t("Band mục tiêu", "Target band")}</span></div>
-            <p>{plan.goal || t("Hoàn thành một bài viết và luyện các điểm cần rà soát.", "Complete an essay and practice the points you want to review.")}</p>
+            <p>{systemText(plan.goal ?? "", language) || t("Hoàn thành một bài viết và luyện các điểm cần rà soát.", "Complete an essay and practice the points you want to review.")}</p>
             <p className="text-sm">{t("Kế hoạch là gợi ý; bạn chủ động chọn nhịp học.", "The plan is a suggestion; choose your own pace.")}</p>
           </div>}
           <div className="panel p-6 mt-5">

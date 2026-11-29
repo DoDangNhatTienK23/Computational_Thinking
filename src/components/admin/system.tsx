@@ -10,11 +10,11 @@ import {
 } from "@/domain/admin";
 import { criteria, criterionIds } from "@/domain/models";
 import { adminRequest } from "@/services/admin-api";
-import { Field, Loading, formatTime, useAction, useAdminData } from "./shared";
+import { Field, Loading, useFormatTime, useAction, useAdminData } from "./shared";
 import styles from "./admin.module.css";
 
 export function Rubrics({ notify }: { notify: (message: string) => void }) {
-  const { t } = useLocale();
+  const { t } = useLocale(); const formatTime = useFormatTime();
   const { data, failed, reload } = useAdminData<{ rubrics: AdminRubric[] }>("rubrics");
   const { busy, error, run, clear } = useAction();
   const [creating, setCreating] = useState(false);
@@ -58,7 +58,7 @@ export function Rubrics({ notify }: { notify: (message: string) => void }) {
         <Field label={t("Tên phiên bản *", "Version name *")}><input name="name" required maxLength={120} /></Field>
         <Field label={t("Ghi chú nguồn *", "Source notes *")}><input name="sourceNote" required maxLength={500} /></Field>
         {criterionIds.map((id) => <div key={id} className={styles.stack}>
-          <Field label={`${id} · ${criteria[id].name} *`}><textarea name={`description-${id}`} required rows={2} maxLength={2000} defaultValue={criteria[id].description} /></Field>
+          <Field label={`${id} · ${criteria[id].name} *`}><textarea name={`description-${id}`} required rows={2} maxLength={2000} defaultValue={t(criteria[id].description, criteria[id].descriptionEn)} /></Field>
           <Field label={t(`Trọng số ${id} (tổng bốn tiêu chí = 1)`, `${id} weight (the four add up to 1)`)}><input name={`weight-${id}`} type="number" required min={0} max={1} step={0.01} defaultValue={0.25} /></Field>
         </div>)}
         {error && <p role="alert" className={styles.error}>{error.message}</p>}
@@ -81,7 +81,7 @@ export function Rubrics({ notify }: { notify: (message: string) => void }) {
 }
 
 export function Users({ selfId, notify }: { selfId: string; notify: (message: string) => void }) {
-  const { t } = useLocale();
+  const { t } = useLocale(); const formatTime = useFormatTime();
   const [query, setQuery] = useState({ search: "", page: 1 });
   const { data, failed, reload } = useAdminData<AdminUserPage>(`users?${new URLSearchParams({ search: query.search, page: String(query.page) })}`);
   const { busy, error, run, clear } = useAction();
@@ -137,7 +137,7 @@ export function Users({ selfId, notify }: { selfId: string; notify: (message: st
 }
 
 export function Reports({ notify }: { notify: (message: string) => void }) {
-  const { t } = useLocale();
+  const { t } = useLocale(); const formatTime = useFormatTime();
   const { data, failed, reload } = useAdminData<ErrorReports>("error-reports");
   const { busy, error, run, clear } = useAction();
   const [filter, setFilter] = useState({ criterion: "", status: "", from: "", until: "" });

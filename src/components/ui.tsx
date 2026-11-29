@@ -8,6 +8,7 @@ import {
 } from "react";
 import { X, ArrowUpRight, BookOpen } from "lucide-react";
 import Link from "next/link";
+import { useLocale } from "./locale";
 
 export function Button({
   variant = "primary",
@@ -65,6 +66,7 @@ export function Modal({
   wide?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const { t } = useLocale();
   useEffect(() => {
     if (open && !ref.current?.open) ref.current?.showModal();
     else if (!open && ref.current?.open) ref.current?.close();
@@ -97,7 +99,7 @@ export function Modal({
           type="button"
           onClick={onClose}
           className="icon-button"
-          aria-label="Đóng"
+          aria-label={t("Đóng", "Close")}
         >
           <X size={20} />
         </button>

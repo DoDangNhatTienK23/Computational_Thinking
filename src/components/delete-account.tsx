@@ -7,7 +7,7 @@ import { useLocale } from "./locale";
 import { Button } from "./ui";
 
 /** Xóa hồ sơ và toàn bộ dữ liệu cá nhân (UC-LRN-13). */
-export function DeleteAccount({ isAdmin, userId }: { isAdmin: boolean; userId: string }) {
+export function DeleteAccount({ userId }: { userId: string }) {
   const { t } = useLocale();
   const [confirming, setConfirming] = useState(false);
   const [hasPassword, setHasPassword] = useState<boolean | null>(null);
@@ -56,26 +56,24 @@ export function DeleteAccount({ isAdmin, userId }: { isAdmin: boolean; userId: s
   return (
     <div className="danger-zone">
       <div className="flex items-center gap-2"><Trash2 size={16} /><h3>{t("Xóa hồ sơ", "Delete account")}</h3></div>
-      {isAdmin ? <p className="muted mt-2">{t("Tài khoản quản trị không tự xóa được.", "Administrator accounts cannot delete themselves.")}</p> : <>
-        <p className="muted mt-2">{t(
-          "Xóa vĩnh viễn tài khoản cùng mọi bài viết, bản nháp, báo cáo, phản hồi, bài luyện và lộ trình. Không thể hoàn tác. Bản sao lưu của nhà cung cấp database có thể còn giữ dữ liệu cho đến khi hết hạn.",
-          "Permanently deletes your account with every essay, draft, report, rating, practice and plan. This cannot be undone. The database provider's backups may keep data until they expire.",
-        )}</p>
-        {!confirming ? <Button variant="ghost" className="mt-3 danger-text" onClick={() => { setConfirming(true); setError(""); }}>{t("Xóa hồ sơ của tôi", "Delete my account")}</Button> : (
-          <form className="mt-4" onSubmit={submit}>
-            {hasPassword && <>
-              <label className="field-label" htmlFor="delete-password">{t("Nhập mật khẩu để xác nhận", "Enter your password to confirm")}</label>
-              <input id="delete-password" name="password" className="input" type="password" autoComplete="current-password" required maxLength={128} />
-            </>}
-            {hasPassword === false && <p className="text-sm">{t("Tài khoản Google: cần đăng nhập lại trong vòng 10 phút trước khi xóa.", "Google account: you must have signed in within the last 10 minutes.")}</p>}
-            {error && <p role="alert" className="inline-warning mt-3">{error}</p>}
-            <div className="flex gap-2 mt-4">
-              <Button type="submit" variant="danger" disabled={busy || hasPassword === null}>{t("Xóa vĩnh viễn", "Delete permanently")}</Button>
-              <Button type="button" variant="ghost" onClick={() => setConfirming(false)}>{t("Hủy", "Cancel")}</Button>
-            </div>
-          </form>
-        )}
-      </>}
+      <p className="muted mt-2">{t(
+        "Xóa vĩnh viễn tài khoản cùng mọi bài viết, bản nháp, báo cáo, phản hồi, bài luyện và lộ trình. Không thể hoàn tác. Bản sao lưu của nhà cung cấp database có thể còn giữ dữ liệu cho đến khi hết hạn.",
+        "Permanently deletes your account with every essay, draft, report, rating, practice and plan. This cannot be undone. The database provider's backups may keep data until they expire.",
+      )}</p>
+      {!confirming ? <Button variant="ghost" className="mt-3 danger-text" onClick={() => { setConfirming(true); setError(""); }}>{t("Xóa hồ sơ của tôi", "Delete my account")}</Button> : (
+        <form className="mt-4" onSubmit={submit}>
+          {hasPassword && <>
+            <label className="field-label" htmlFor="delete-password">{t("Nhập mật khẩu để xác nhận", "Enter your password to confirm")}</label>
+            <input id="delete-password" name="password" className="input" type="password" autoComplete="current-password" required maxLength={128} />
+          </>}
+          {hasPassword === false && <p className="text-sm">{t("Tài khoản Google: cần đăng nhập lại trong vòng 10 phút trước khi xóa.", "Google account: you must have signed in within the last 10 minutes.")}</p>}
+          {error && <p role="alert" className="inline-warning mt-3">{error}</p>}
+          <div className="flex gap-2 mt-4">
+            <Button type="submit" variant="danger" disabled={busy || hasPassword === null}>{t("Xóa vĩnh viễn", "Delete permanently")}</Button>
+            <Button type="button" variant="ghost" onClick={() => setConfirming(false)}>{t("Hủy", "Cancel")}</Button>
+          </div>
+        </form>
+      )}
     </div>
   );
 }

@@ -4,30 +4,34 @@ export const criterionIds = ["TR", "CC", "LR", "GRA"] as const;
 export type CriterionId = (typeof criterionIds)[number];
 export const criteria: Record<
   CriterionId,
-  { name: string; short: string; description: string }
+  { name: string; short: string; description: string; descriptionEn: string }
 > = {
   TR: {
     name: "Task Response",
     short: "Đáp ứng đề bài",
     description:
       "Trả lời đủ yêu cầu, giữ lập trường rõ và phát triển luận điểm.",
+    descriptionEn: "Answer every part of the question, keep a clear position and develop your ideas.",
   },
   CC: {
     name: "Coherence & Cohesion",
     short: "Mạch lạc & liên kết",
     description:
       "Sắp xếp ý có trình tự và kết nối các câu, đoạn một cách tự nhiên.",
+    descriptionEn: "Order your ideas logically and connect sentences and paragraphs naturally.",
   },
   LR: {
     name: "Lexical Resource",
     short: "Vốn từ vựng",
     description: "Dùng từ chính xác, phù hợp ngữ cảnh và kết hợp từ tự nhiên.",
+    descriptionEn: "Choose precise words that suit the context and combine them naturally.",
   },
   GRA: {
     name: "Grammatical Range & Accuracy",
     short: "Ngữ pháp & độ chính xác",
     description:
       "Kết hợp cấu trúc câu đa dạng với ngữ pháp và dấu câu chính xác.",
+    descriptionEn: "Mix sentence structures with accurate grammar and punctuation.",
   },
 };
 export const levelIds = ["foundation", "developing", "advanced"] as const;
@@ -141,8 +145,8 @@ export function formatTime(seconds: number): string {
     .toString()
     .padStart(2, "0")}:${(value % 60).toString().padStart(2, "0")}`;
 }
-export function formatDate(date: string): string {
-  return new Intl.DateTimeFormat("vi-VN", {
+export function formatDate(date: string, language: "vi" | "en" = "vi"): string {
+  return new Intl.DateTimeFormat(language === "en" ? "en-GB" : "vi-VN", {
     day: "numeric",
     month: "short",
   }).format(new Date(date));

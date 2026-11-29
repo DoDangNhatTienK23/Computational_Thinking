@@ -1,5 +1,5 @@
 import { MIN_SUBMIT_WORDS, submitInput } from "@/domain/writing";
-import { failure, json, withUser } from "@/server/api";
+import { failure, json, withLearner } from "@/server/api";
 import { getPool } from "@/server/db";
 import { submitSession } from "@/server/repositories/writing";
 
@@ -12,7 +12,7 @@ const failures = {
 } as const;
 
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
-  return withUser(request, async (userId) => {
+  return withLearner(request, async (userId) => {
     const parsed = submitInput.safeParse(await request.json().catch(() => null));
     if (!parsed.success) return failure(422, "invalid", "Bài nộp không hợp lệ hoặc quá dài.");
     const result = await submitSession(getPool(), userId, (await params).id, parsed.data);

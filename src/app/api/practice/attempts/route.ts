@@ -1,10 +1,10 @@
 import { openAttemptInput } from "@/domain/practice";
-import { failure, json, withUser } from "@/server/api";
+import { failure, json, withLearner } from "@/server/api";
 import { getPool } from "@/server/db";
 import { openAttempt } from "@/server/repositories/practice";
 
 export async function POST(request: Request) {
-  return withUser(request, async (userId) => {
+  return withLearner(request, async (userId) => {
     const parsed = openAttemptInput.safeParse(await request.json().catch(() => null));
     if (!parsed.success) return failure(422, "invalid", "Yêu cầu mở bài luyện không hợp lệ.");
     const result = await openAttempt(getPool(), userId, parsed.data);

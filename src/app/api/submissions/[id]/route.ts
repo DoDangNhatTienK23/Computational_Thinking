@@ -1,4 +1,4 @@
-import { failure, json, withUser } from "@/server/api";
+import { failure, json, withLearner } from "@/server/api";
 import { getPool } from "@/server/db";
 import { deleteSubmission, viewSubmission } from "@/server/repositories/submissions";
 
@@ -7,13 +7,13 @@ type Context = { params: Promise<{ id: string }> };
 const missing = () => failure(404, "not_found", "Không tìm thấy bài viết.");
 
 export async function GET(request: Request, { params }: Context) {
-  return withUser(request, async (userId) => {
+  return withLearner(request, async (userId) => {
     const submission = await viewSubmission(getPool(), userId, (await params).id);
     return submission ? json({ submission }) : missing();
   });
 }
 
 export async function DELETE(request: Request, { params }: Context) {
-  return withUser(request, async (userId) =>
+  return withLearner(request, async (userId) =>
     (await deleteSubmission(getPool(), userId, (await params).id)) ? json({ deleted: true }) : missing());
 }

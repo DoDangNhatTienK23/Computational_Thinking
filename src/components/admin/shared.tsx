@@ -11,14 +11,15 @@ import styles from "./admin.module.css";
 export function useAdminData<T>(path: string) {
   const [data, setData] = useState<T | null>(null);
   const [failed, setFailed] = useState("");
+  const { t } = useLocale();
   const reload = useCallback(async () => {
     try {
       setData(await adminRequest<T>(path));
       setFailed("");
     } catch (error) {
-      setFailed(error instanceof AdminApiError ? error.message : "Không kết nối được máy chủ.");
+      setFailed(error instanceof AdminApiError ? error.message : t("Không kết nối được máy chủ.", "Could not reach the server."));
     }
-  }, [path]);
+  }, [path, t]);
   useEffect(() => { void reload(); }, [reload]);
   return { data, failed, reload };
 }
@@ -69,10 +70,14 @@ export function StatusBadge({ status, hidden }: { status: ReviewStatus; hidden: 
   return <Badge tone={status === "approved" && !hidden ? "green" : "amber"}>{t(...reviewNames[status])}{hidden && ` · ${t("Đã ẩn", "Hidden")}`}</Badge>;
 }
 
-export const formatTime = (value: string) => new Date(value).toLocaleString("vi-VN", { dateStyle: "short", timeStyle: "short" });
+export function useFormatTime() {
+  const { language } = useLocale();
+  return (value: string) => new Date(value).toLocaleString(language === "en" ? "en-GB" : "vi-VN", { dateStyle: "short", timeStyle: "short" });
+}
 
 export function History({ entries }: { entries: HistoryEntry[] }) {
   const { t } = useLocale();
+  const formatTime = useFormatTime();
   if (!entries.length) return <p className="muted text-sm">{t("Chưa có lịch sử thay đổi.", "No change history.")}</p>;
   return <details><summary>{t("Lịch sử thay đổi", "Change history")} ({entries.length})</summary><ul className={styles.history}>
     {entries.map((entry, index) => <li key={index}>{formatTime(entry.at)} · {entry.actor ?? "—"} · {entry.action}{entry.note ? ` · ${entry.note}` : ""}</li>)}

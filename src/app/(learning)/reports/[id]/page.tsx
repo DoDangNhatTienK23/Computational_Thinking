@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { LoadingText } from "@/components/guest-language";
 import { ReportDetail } from "@/components/report-detail";
 export default async function ReportPage({
   params,
@@ -9,7 +10,7 @@ export default async function ReportPage({
   return (
     <Suspense
       fallback={
-        <div className="container loading-screen">Đang mở phản hồi…</div>
+        <LoadingText vi="Đang mở phản hồi…" en="Opening feedback…" />
       }
     >
       <ReportDetail key={id} id={id} />

@@ -1,5 +1,5 @@
 import { isWeek, regenerateInput } from "@/domain/roadmap";
-import { failure, json, withUser } from "@/server/api";
+import { failure, json, withLearner } from "@/server/api";
 import { getPool } from "@/server/db";
 import { currentWeek, loadRoadmap, regenerateRoadmap } from "@/server/repositories/roadmap";
 
@@ -11,7 +11,7 @@ const parseWeek = async (context: Context) => {
 };
 
 export async function GET(request: Request, context: Context) {
-  return withUser(request, async (userId) => {
+  return withLearner(request, async (userId) => {
     const wanted = await parseWeek(context);
     if (!wanted) return failure(422, "invalid_week", "Tuần không hợp lệ.");
     return json(await loadRoadmap(getPool(), userId, wanted.week));
@@ -20,7 +20,7 @@ export async function GET(request: Request, context: Context) {
 
 /** Cập nhật kế hoạch của tuần này; tuần đã qua chỉ để xem. */
 export async function POST(request: Request, context: Context) {
-  return withUser(request, async (userId) => {
+  return withLearner(request, async (userId) => {
     const wanted = await parseWeek(context);
     const parsed = regenerateInput.safeParse(await request.json().catch(() => null));
     if (!wanted || !parsed.success) return failure(422, "invalid", "Yêu cầu cập nhật lộ trình không hợp lệ.");

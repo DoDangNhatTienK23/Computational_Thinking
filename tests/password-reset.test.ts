@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createAuth } from "../src/auth/create-auth";
-import { resetMailer } from "../src/auth/mailer";
+import { mailSender, resetMailer } from "../src/auth/mailer";
 import { memoryDatabase } from "./helpers/memory-database";
 
 const base = "http://localhost:3000";
@@ -65,4 +65,11 @@ test("reset links are only logged in development and production needs SMTP", () 
   assert.equal(resetMailer({ SMTP_HOST: "smtp.example.com", NODE_ENV: "production" }), undefined);
   assert.throws(() => resetMailer({ SMTP_HOST: "smtp.example.com", SMTP_USER: "a" }));
   assert.equal(typeof resetMailer({ SMTP_HOST: "smtp.example.com", SMTP_USER: "a", SMTP_PASSWORD: "b", NODE_ENV: "production" }), "function");
+});
+
+test("the sender shows a display name even when MAIL_FROM holds no address", () => {
+  const user = "sender@example.com";
+  assert.deepEqual(mailSender("BandCraft Admin", user), { name: "BandCraft Admin", address: user });
+  assert.deepEqual(mailSender("  ", user), { name: "BandCraft", address: user });
+  assert.equal(mailSender("BandCraft <no-reply@example.com>", user), "BandCraft <no-reply@example.com>");
 });

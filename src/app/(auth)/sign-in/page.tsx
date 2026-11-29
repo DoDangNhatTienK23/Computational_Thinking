@@ -1,10 +1,13 @@
 import { redirect } from "next/navigation";
 import { ensureAuthOrigin, getSession, googleEnabled, passwordResetEnabled } from "@/auth/server";
 import { safeReturnTo } from "@/auth/redirect";
-import { isActive } from "@/auth/roles";
+import { isActive, isAdmin } from "@/auth/roles";
 import { AuthForm } from "@/components/auth-form";
+import { requestLanguage } from "@/server/language";
 
-export const metadata = { title: "Đăng nhập" };
+export async function generateMetadata() {
+  return { title: (await requestLanguage()).t("Đăng nhập", "Sign in") };
+}
 
 export default async function SignInPage({ searchParams }: {
   searchParams: Promise<{ next?: string; error?: string | string[] }>;
@@ -19,7 +22,7 @@ export default async function SignInPage({ searchParams }: {
     if (params.error) {
       const query = new URLSearchParams({ google: "link-error" });
       for (const error of Array.isArray(params.error) ? params.error : [params.error]) query.append("error", error);
-      redirect(`/?${query}`);
+      redirect(`${isAdmin(session.user) ? "/admin" : "/"}?${query}`);
     }
     redirect(returnTo);
   }

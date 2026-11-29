@@ -100,7 +100,7 @@ export function LoadFailed({ onRetry }: { onRetry: () => void }) {
 export function AwaitingEssays() {
   const { records } = useSubmissions();
   const { getPrompt } = useCatalog();
-  const { t } = useLocale();
+  const { language, t } = useLocale();
   const waiting = records.filter((record) => !record.report);
   if (!waiting.length) return null;
   return (
@@ -108,7 +108,7 @@ export function AwaitingEssays() {
       <h2>{t("Bài đã nộp chưa có báo cáo", "Submitted essays without a report")}</h2>
       {waiting.map((record) => (
         <div key={record.id} className="flex items-center justify-between flex-wrap gap-3 mt-4">
-          <span>{getPrompt(record.promptCode)?.title ?? record.promptCode} · {countWords(record.content)} {t("từ", "words")} · {formatDate(record.submittedAt)}</span>
+          <span>{getPrompt(record.promptCode)?.title ?? record.promptCode} · {countWords(record.content)} {t("từ", "words")} · {formatDate(record.submittedAt, language)}</span>
           <span className="flex items-center gap-3">
             <Badge tone="amber">{record.status === "failed" ? t("Chấm lỗi", "Failed") : record.status === "running" ? t("Đang chấm", "Grading") : t("Chờ chấm", "Queued")}</Badge>
             <Link className="text-link" href={`/workspace/grading?id=${record.id}`}>{t("Xem trạng thái", "View status")}</Link>

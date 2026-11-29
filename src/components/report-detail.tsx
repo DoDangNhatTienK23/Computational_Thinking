@@ -37,6 +37,7 @@ import {
 } from "@/domain/models";
 import { useCatalog } from "./catalog-provider";
 import { PracticeApiError, refreshRoadmap } from "@/services/practice-api";
+import { systemText } from "@/domain/system-text";
 
 const limitationTexts: Record<LimitationId, [string, string]> = {
   uncalibrated: ["Mô hình thử nghiệm, chưa hiệu chuẩn với giám khảo.", "Experimental model, not calibrated against examiners."],
@@ -203,12 +204,12 @@ export function ReportDetail({ id }: { id: string }) {
     const scores = criterionIds.map((key) => `${key}: ${s.evaluation.scores[key] ?? "—"}`).join(" · ");
     const notes = s.evaluation.findings.map((f) => [
       `${f.criterion} · ${f.title}`,
-      f.paragraph ? `Đoạn ${f.paragraph}: ${f.evidence}` : `Dẫn chứng: ${f.evidence}`,
+      f.paragraph ? `${t("Đoạn", "Paragraph")} ${f.paragraph}: ${f.evidence}` : `${t("Dẫn chứng", "Evidence")}: ${f.evidence}`,
       f.explanation, f.action, f.suggestion,
     ].filter(Boolean).join("\n")).join("\n\n");
     const localized = mistral ? [...criterionIds.map((c) => `${c}\n${translated?.[c] || mistral.feedback[c]}`), improvement].filter(Boolean).join("\n\n") : "";
     const checks = s.evaluation.proofreading?.map((f) => `${t("Đoạn", "Paragraph")} ${f.paragraph} · ${f.evidence}: ${language === "en" ? f.explanationEn : f.explanation} ${f.suggestion ?? f.action}`).join("\n");
-    const report = `BANDCRAFT\nProvider: ${s.evaluation.provider} · Rubric: ${s.evaluation.rubricVersion}\nBand: ${s.evaluation.overall ?? "—"}\n${scores}\n${prompt?.text}\n${prompt?.instruction}\n\n${s.essay}\n\n${summary}\n\n${[localized, s.evaluation.rawFeedback ?? notes, checks].filter(Boolean).join("\n\n")}\n\nKhông phải kết quả thi chính thức.`;
+    const report = `BANDCRAFT\nProvider: ${s.evaluation.provider} · Rubric: ${s.evaluation.rubricVersion}\nBand: ${s.evaluation.overall ?? "—"}\n${scores}\n${prompt?.text}\n${prompt?.instruction}\n\n${s.essay}\n\n${summary}\n\n${[localized, s.evaluation.rawFeedback ?? notes, checks].filter(Boolean).join("\n\n")}\n\n${t("Không phải kết quả thi chính thức.", "Not an official exam result.")}`;
     const url = URL.createObjectURL(
       new Blob([report], { type: "text/plain;charset=utf-8" }),
     );
@@ -230,7 +231,7 @@ export function ReportDetail({ id }: { id: string }) {
               {submission.isDemo ? t("BÁO CÁO MẪU", "SAMPLE REPORT") : localAI ? t("AI LOCAL · THỬ NGHIỆM", "LOCAL AI · EXPERIMENTAL") : submission.evaluation.overall === null ? t("KIỂM TRA CƠ BẢN", "BASIC CHECKS") : t("BÁO CÁO CÁ NHÂN", "PERSONAL REPORT")}
             </Badge>
             <span className="muted text-xs">
-              {formatDate(submission.createdAt)} · {submission.isDemo ? t("Dữ liệu mẫu", "Sample data") : t("Cá nhân", "Personal")}
+              {formatDate(submission.createdAt, language)} · {submission.isDemo ? t("Dữ liệu mẫu", "Sample data") : t("Cá nhân", "Personal")}
             </span>
           </div>
           <h1>{prompt?.title ?? t("Bài viết của bạn", "Your essay")}</h1>
@@ -427,7 +428,7 @@ export function ReportDetail({ id }: { id: string }) {
             <span className="eyebrow">{criteria[criterion].name}</span>
             <h2 className="mt-2">{t("Hiểu trước, sửa sau.", "Understand first, then revise.")}</h2>
             <p className="muted text-sm mt-2">
-              {criteria[criterion].description}
+              {t(criteria[criterion].description, criteria[criterion].descriptionEn)}
             </p>
             {submission.evaluation.criterionFeedback && <p className="finding-explanation mt-3">{submission.evaluation.criterionFeedback[criterion]}</p>}
             {findings.length > 1 && (
@@ -531,7 +532,7 @@ export function ReportDetail({ id }: { id: string }) {
               <strong>{item.title}</strong>
               <Link className="text-link" href={`/practice?attempt=${item.id}`}>{item.status === "done" ? t("Xem lại", "Review") : t("Làm bài", "Practise")} <ArrowRight size={14} /></Link>
             </div>
-            <p className="muted text-sm mt-2">{t("Vì sao chọn", "Why this one")}: {criteria[item.feedback!.criterion].short} · {item.feedback!.title}</p>
+            <p className="muted text-sm mt-2">{t("Vì sao chọn", "Why this one")}: {t(criteria[item.feedback!.criterion].short, criteria[item.feedback!.criterion].name)} · {systemText(item.feedback!.title, language)}</p>
             <p className="muted text-sm">{t("Kỹ năng cải thiện", "Skill")}: {item.skillName}</p>
             <p className="muted text-sm">{t("Xem là tiến bộ khi bài viết mới trên đề khác không còn bị nhắc điểm này.", "Counts as progress when a new essay on another prompt no longer gets this comment.")}</p>
           </div>

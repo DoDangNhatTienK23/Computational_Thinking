@@ -19,7 +19,8 @@ import { useWritingSession } from "./writing-session";
 import { SettingsDialog } from "./settings-dialog";
 import type { AccountUser } from "./account-session";
 import { useLocale } from "./locale";
-import { googleOAuthError } from "@/auth/oauth-errors";
+import { useAccountReturn } from "./google-link";
+import { ThemeToggle } from "./theme-toggle";
 
 const nav = [
   { href: "/", label: "Tổng quan", en: "Overview" },
@@ -39,33 +40,12 @@ export function AppShell({ children, account, googleEnabled, onSignOut, signingO
   const { profile } = useLearning();
   const { language, t } = useLocale();
   const { session: writing } = useWritingSession();
-  const [settingsOpen, setSettingsOpen] = useState(false);
+  const { settingsOpen, setSettingsOpen, googleNotice, dismissNotice } = useAccountReturn();
   // Nội dung chỉ vẽ ở trình duyệt: ngày giờ theo múi giờ và định dạng của người học, không lệch với máy chủ.
   const [ready, setReady] = useState(false);
   useEffect(() => setReady(true), []);
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [googleResult, setGoogleResult] = useState<{ linked: boolean; errors: string[] } | null>(null);
   useEffect(() => { document.documentElement.lang = language; }, [language]);
-  useEffect(() => {
-    const url = new URL(window.location.href);
-    const google = url.searchParams.get("google");
-    if (google === "linked" || google === "link-error") {
-      setGoogleResult({ linked: google === "linked", errors: url.searchParams.getAll("error") });
-      setSettingsOpen(true);
-      url.searchParams.delete("google");
-      url.searchParams.delete("error");
-    }
-    if (url.searchParams.get("setup") === "profile") {
-      setSettingsOpen(true);
-      url.searchParams.delete("setup");
-    }
-    window.history.replaceState(window.history.state, "", url);
-  }, []);
-  const googleNotice = googleResult
-    ? googleResult.linked
-      ? t("Xem trạng thái liên kết Google trong Cài đặt.", "Check your Google linking status in Settings.")
-      : googleOAuthError(googleResult.errors.length ? googleResult.errors : "google", language)
-    : undefined;
   return (
     <>
       <a className="skip-link" href="#main-content">
@@ -100,6 +80,7 @@ export function AppShell({ children, account, googleEnabled, onSignOut, signingO
             ))}
           </nav>
           <div className="header-actions">
+            <ThemeToggle />
             <button
               className="target-chip"
               onClick={() => setSettingsOpen(true)}
@@ -168,9 +149,7 @@ export function AppShell({ children, account, googleEnabled, onSignOut, signingO
         <div className="container flex items-center justify-between gap-3">
           <span className="flex items-center gap-2">
             <span className="status-dot" />{" "}
-            {pathname.startsWith("/admin")
-              ? t("Quản trị", "Administration")
-              : t("Không gian tự học", "Independent learning")}{" "}
+            {t("Không gian tự học", "Independent learning")}{" "}
             <span className="context-slash">/</span>
             <span className="context-detail">
               IELTS Academic · Writing Task 2
@@ -178,9 +157,9 @@ export function AppShell({ children, account, googleEnabled, onSignOut, signingO
           </span>
         </div>
       </div>
-      {googleResult && !settingsOpen && <div className="storage-alert" role="status">
+      {googleNotice && !settingsOpen && <div className="storage-alert" role="status">
         <p>{googleNotice}</p>
-        <button onClick={() => setGoogleResult(null)}>{t("Đóng", "Dismiss")}</button>
+        <button onClick={dismissNotice}>{t("Đóng", "Dismiss")}</button>
       </div>}
       <main id="main-content">
         {ready ? (
@@ -210,7 +189,6 @@ export function AppShell({ children, account, googleEnabled, onSignOut, signingO
             <button onClick={() => setSettingsOpen(true)}>
               <Settings2 size={14} /> {t("Cài đặt & dữ liệu", "Settings & data")}
             </button>
-            {account.isAdmin && <Link href="/admin">{t("Quản trị", "Administration")}</Link>}
             <span>
               <ShieldCheck size={14} /> {t("POC · Không phải điểm thi chính thức", "POC · Not an official exam score")}
             </span>

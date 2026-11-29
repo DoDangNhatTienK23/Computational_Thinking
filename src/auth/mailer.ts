@@ -11,6 +11,12 @@ const settings = z.object({
   MAIL_FROM: z.string().optional(),
 });
 
+/** MAIL_FROM chỉ ghi tên thì ghép với địa chỉ đăng nhập SMTP, để hộp thư hiện tên đó. */
+export function mailSender(from: string | undefined, user: string) {
+  const value = from?.trim() || "BandCraft";
+  return value.includes("@") ? value : { name: value, address: user };
+}
+
 /**
  * Có cấu hình SMTP thì gửi email thật. Khi chạy dev mà chưa cấu hình, in liên kết ra
  * cửa sổ chạy máy chủ. Bản production chưa cấu hình thì tắt chức năng (không ghi liên kết ra log).
@@ -30,10 +36,10 @@ export function resetMailer(env: Record<string, string | undefined>): SendResetL
   });
   return async (to, url) => {
     await transport.sendMail({
-      from: config.MAIL_FROM || config.SMTP_USER,
+      from: mailSender(config.MAIL_FROM, config.SMTP_USER),
       to,
       subject: "Đặt lại mật khẩu BandCraft",
-      text: `Bạn (hoặc ai đó) vừa yêu cầu đặt lại mật khẩu BandCraft.\n\nMở liên kết sau để đặt mật khẩu mới, có hiệu lực trong 1 giờ:\n${url}\n\nNếu bạn không yêu cầu, hãy bỏ qua email này; mật khẩu không thay đổi.`,
+      text: `Bạn vừa yêu cầu đặt lại mật khẩu BandCraft.\n\nMở liên kết sau để đặt mật khẩu mới, có hiệu lực trong 1 giờ:\n${url}\n\nNếu bạn không yêu cầu, hãy bỏ qua email này; mật khẩu không thay đổi.`,
     });
   };
 }

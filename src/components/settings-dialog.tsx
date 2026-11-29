@@ -1,14 +1,14 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import Link from "next/link";
+import { useState } from "react";
 import { Download, Check, AlertCircle, HardDrive } from "lucide-react";
 import { useLearning } from "./learning-provider";
 import { useLocale } from "./locale";
 import { PasswordSection } from "./password-section";
 import { Modal, Button, Badge } from "./ui";
-import { authClient } from "@/auth/client";
+import { GoogleLink } from "./google-link";
 import { profileSchema } from "@/domain/models";
-import { useSubmissions } from "./submissions-provider";
 import { DeleteAccount } from "./delete-account";
 import type { AccountUser } from "./account-session";
 
@@ -19,43 +19,10 @@ export function SettingsDialog({ open, onClose, account, googleEnabled, googleNo
   googleEnabled: boolean;
   googleNotice?: string;
 }) {
-  const { profile: current, bookmarks, attempts, saveProfile } = useLearning();
-  const { records } = useSubmissions();
+  const { profile: current, saveProfile } = useLearning();
   const { t } = useLocale();
   const [message, setMessage] = useState("");
-  const [linking, setLinking] = useState(false);
   const [savingProfile, setSavingProfile] = useState(false);
-  const [googleLinked, setGoogleLinked] = useState(false);
-  useEffect(() => {
-    if (!open || !googleEnabled) return;
-    let cancelled = false;
-    void authClient.listAccounts().then((result) => {
-      if (!cancelled && result.data) setGoogleLinked(result.data.some((item) => item.providerId === "google"));
-    }).catch(() => { /* Linking remains available when account status cannot be loaded. */ });
-    return () => { cancelled = true; };
-  }, [open, googleEnabled]);
-
-  async function linkGoogle() {
-    setLinking(true);
-    setMessage("");
-    try {
-      const result = await authClient.linkSocial({ provider: "google", callbackURL: "/?google=linked", errorCallbackURL: "/?google=link-error" });
-      if (result.error) throw new Error("Google linking failed");
-    } catch {
-      setMessage(t("Chưa liên kết được Google. Hãy dùng Google có cùng email và thử lại.", "Could not link Google. Use a Google account with the same email and try again."));
-      setLinking(false);
-    }
-  }
-
-  function exportData() {
-    const url = URL.createObjectURL(new Blob([JSON.stringify({ profile: current, bookmarks, submissions: records, practice: attempts }, null, 2)], { type: "application/json" }));
-    const anchor = document.createElement("a");
-    anchor.href = url;
-    anchor.download = `bandcraft-data-${new Date().toISOString().slice(0, 10)}.json`;
-    anchor.click();
-    URL.revokeObjectURL(url);
-    setMessage(t("Đã tải xuống bản sao dữ liệu học tập của bạn.", "Downloaded a copy of your learning data."));
-  }
 
   return (
     <Modal open={open} onClose={onClose} title={t("Hồ sơ & cài đặt", "Profile & settings")}>
@@ -65,9 +32,7 @@ export function SettingsDialog({ open, onClose, account, googleEnabled, googleNo
           "Hồ sơ, đề đã lưu, bài viết, báo cáo, bài luyện và lộ trình đều nằm trong tài khoản, mở được trên thiết bị khác.",
           "Your profile, saved prompts, essays, reports, practice and weekly plans are stored in your account and available on any device.",
         )}</p>
-        {googleEnabled && <Button variant="secondary" className="mt-3" disabled={linking || googleLinked} onClick={linkGoogle}>
-          {googleLinked ? t("Google đã liên kết", "Google linked") : linking ? t("Đang liên kết…", "Linking…") : t("Liên kết tài khoản Google", "Link Google account")}
-        </Button>}
+        {googleEnabled && <GoogleLink open={open} returnPath="/" onError={setMessage} />}
         {googleNotice && <p className="notice mt-3" role="status">{googleNotice}</p>}
       </div>
       <form key={JSON.stringify(current)} onSubmit={async (event) => {
@@ -128,10 +93,10 @@ export function SettingsDialog({ open, onClose, account, googleEnabled, googleNo
       <PasswordSection open={open} />
       <div className="settings-section">
         <h3>{t("Dữ liệu học tập", "Learning data")}</h3>
-        <p className="muted mt-2 mb-4">{t("Tải về một file chứa hồ sơ, bài viết, báo cáo và bài luyện của bạn.", "Download a file with your profile, essays, reports and practice.")}</p>
-        <Button variant="secondary" onClick={exportData}><Download size={16} /> {t("Xuất dữ liệu", "Export data")}</Button>
+        <p className="muted mt-2 mb-4">{t("Lưu hồ sơ, bài viết, phản hồi và bài luyện thành file PDF dễ đọc.", "Save your profile, essays, feedback and practice as a readable PDF.")}</p>
+        <Link href="/export" className="btn btn-secondary" onClick={onClose}><Download size={16} /> {t("Xuất dữ liệu", "Export data")}</Link>
       </div>
-      <DeleteAccount isAdmin={account.isAdmin} userId={account.id} />
+      <DeleteAccount userId={account.id} />
       {message && <div role="status" className="notice mt-4"><AlertCircle size={17} /><p>{message}</p></div>}
     </Modal>
   );

@@ -1,10 +1,10 @@
 import { draftInput } from "@/domain/writing";
-import { failure, json, withUser } from "@/server/api";
+import { failure, json, withLearner } from "@/server/api";
 import { getPool } from "@/server/db";
 import { saveDraft } from "@/server/repositories/writing";
 
 export async function PUT(request: Request, { params }: { params: Promise<{ id: string }> }) {
-  return withUser(request, async (userId) => {
+  return withLearner(request, async (userId) => {
     const parsed = draftInput.safeParse(await request.json().catch(() => null));
     if (!parsed.success) return failure(422, "invalid", "Bản nháp không hợp lệ hoặc quá dài.");
     const result = await saveDraft(getPool(), userId, (await params).id, parsed.data.content, parsed.data.baseVersion);
