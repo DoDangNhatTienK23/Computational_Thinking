@@ -38,6 +38,7 @@ node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 | `SMTP_*`, `MAIL_FROM` | Tùy chọn: email đặt lại mật khẩu |
 | `LLM_BASE_URL`, `LLM_API_TOKEN` | Chỉ ở máy chạy worker có AI |
 | `PROMPT_RECENT_COUNT` | Tùy chọn: số đề gần nhất bị loại khi chọn ngẫu nhiên |
+| `PRIVACY_CONTACT_EMAIL` | Tùy chọn: email liên hệ ở trang `/privacy` |
 
 Không commit `.env.local` và không gửi các giá trị này qua chat hay tài liệu.
 
@@ -61,7 +62,8 @@ Web (giao diện và API) chạy trên Vercel, database ở Supabase, worker ch�
    - `GOOGLE_*`, `SMTP_*`, `MAIL_FROM` như máy dev. Không đặt `LLM_*`.
 3. Deploy. Nếu địa chỉ được cấp khác `BETTER_AUTH_URL` thì sửa biến đó rồi deploy lại.
 4. Google Cloud, OAuth client: thêm Authorized JavaScript origin là địa chỉ web và redirect URI `https://<dự-án>.vercel.app/api/auth/callback/google`.
-5. Máy có AI: `.env.local` dùng cùng database (cổng 5432, kèm tham số SSL), chạy `npm run ai:serve` và `npm run worker`.
+5. Muốn mọi tài khoản Google đăng nhập được: ở trang Branding của Google, điền trang chủ `https://<dự-án>.vercel.app/welcome` và chính sách quyền riêng tư `https://<dự-án>.vercel.app/privacy`, rồi Publish. Nội dung `/privacy` (`src/app/privacy/page.tsx`) phải khớp cách ứng dụng xử lý dữ liệu.
+6. Máy có AI: `.env.local` dùng cùng database (cổng 5432, kèm tham số SSL), chạy `npm run ai:serve` và `npm run worker`.
 
 Lưu ý:
 
