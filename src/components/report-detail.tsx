@@ -471,7 +471,7 @@ export function ReportDetail({ id }: { id: string }) {
         title={t("Xóa bài viết này?", "Delete this essay?")}
       >
         <p className="muted">
-          {t("Bài viết, bài luyện và đánh giá phản hồi liên quan sẽ bị xóa khỏi trình duyệt này. Thao tác này không thể hoàn tác.", "The essay, related practice and feedback ratings will be deleted from this browser. This cannot be undone.")}
+          {t("Bài viết, bài luyện và đánh giá phản hồi liên quan sẽ bị xóa khỏi trình duyệt này. Thao tác này không thể hoàn tác. Bài đã nộp vẫn còn trong tài khoản; chức năng xóa trên máy chủ chưa có.", "The essay, related practice and feedback ratings will be deleted from this browser. This cannot be undone. The submitted essay stays in your account; deleting it on the server is not available yet.")}
         </p>
         <div className="flex justify-end gap-3 mt-6">
           <Button variant="secondary" onClick={() => setDeleteOpen(false)}>

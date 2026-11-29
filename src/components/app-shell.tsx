@@ -16,6 +16,7 @@ import {
   LogOut,
 } from "lucide-react";
 import { useLearning } from "./learning-provider";
+import { useWritingSession } from "./writing-session";
 import { SettingsDialog } from "./settings-dialog";
 import type { AccountUser } from "./account-session";
 import { useLocale } from "./locale";
@@ -38,6 +39,7 @@ export function AppShell({ children, account, googleEnabled, onSignOut, signingO
   const pathname = usePathname();
   const { state, ready, storageError } = useLearning();
   const { language, t } = useLocale();
+  const { session: writing } = useWritingSession();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [googleResult, setGoogleResult] = useState<{ linked: boolean; errors: string[] } | null>(null);
@@ -139,7 +141,7 @@ export function AppShell({ children, account, googleEnabled, onSignOut, signingO
               onClick={() => {
                 if (storageError) {
                   if (!window.confirm(t("Có thay đổi chưa lưu. Hãy hủy và xuất bản sao nếu cần giữ. Bạn vẫn muốn đăng xuất?", "Some changes could not be saved. Cancel and export a backup to keep them. Sign out anyway?"))) return;
-                } else if (state.draft && !window.confirm(t("Bài đang viết đã được lưu trên trình duyệt này. Bạn có thể tiếp tục sau khi đăng nhập lại. Đồng hồ thi thử vẫn chạy. Đăng xuất?", "Your draft is saved in this browser. You can resume after signing in again. The exam timer keeps running. Sign out?"))) return;
+                } else if (writing && !window.confirm(t("Bạn đang có bài viết dở. Đăng nhập lại để viết tiếp; đồng hồ đang chạy sẽ không dừng. Đăng xuất?", "You have an unfinished essay. Sign in again to continue; a running timer does not stop. Sign out?"))) return;
                 void onSignOut();
               }}
             >

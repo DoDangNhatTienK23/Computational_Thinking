@@ -1,23 +1,24 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createSeed } from "../src/data/seed";
-import { stateSchema, newDraft, draftsConflict, elapsedTime } from "../src/domain/models";
+import { stateSchema, submittedDraft, elapsedTime } from "../src/domain/models";
 import { applyLearningAction, deleteSubmission } from "../src/domain/learning";
 import { applyAndPersist } from "../src/services/learning-state";
 
-test("submitting freezes the timer and essay across persistence and retries", () => {
-  const now = 1700000000000;
-  const draft = newDraft("education-ai", "exam", 40, "This essay has more than ten words so it can be submitted.");
-  const writing = applyLearningAction({ ...createSeed(), draft }, { type: "timer/start", now });
-  const action = { type: "draft/submit", id: draft.id, now: now + 15000 } as const;
-  assert.equal(applyAndPersist(writing, action, null).state, writing);
-  const state = stateSchema.parse(applyLearningAction(writing, action));
-  assert.equal(state.draft?.deadlineAt, null);
-  assert.equal(elapsedTime(state.draft!, now + 180000), 15);
-  assert.equal(state.draft?.submittedAt, new Date(now + 15000).toISOString());
-  assert.equal(applyLearningAction(state, { type: "timer/start", now: now + 180000 }), state);
-  assert.equal(applyLearningAction(state, { type: "draft/update", patch: { essay: "changed" }, updatedAt: draft.updatedAt }), state);
-  assert.equal(applyLearningAction(state, action), state);
+const submitted = (essay: string) => submittedDraft({
+  id: "0b6f6d4e-0000-4000-8000-000000000001", promptCode: "education-ai", mode: "exam", content: essay,
+  durationSeconds: 2400, elapsedSeconds: 15, submittedAt: "2026-11-29T10:00:00.000Z",
+});
+
+test("a submitted essay waits for grading and survives a failed report save", () => {
+  const draft = submitted("This essay has more than ten words so it can be submitted.");
+  const state = applyLearningAction(createSeed(), { type: "draft/start", draft });
+  assert.equal(stateSchema.parse(state).draft?.id, draft.id);
+  assert.equal(elapsedTime(draft), 15);
+  const submission = { ...createSeed().submissions[0], id: draft.id, isDemo: false };
+  const record = { type: "submission/record", submission, snapshot: draft } as const;
+  assert.equal(applyAndPersist(state, record, null).state, state);
+  assert.equal(applyLearningAction(state, record).draft, null);
 });
 
 test("old backups receive private Vietnamese defaults and support band 4", () => {
@@ -64,10 +65,9 @@ test("saved and skipped practice validate references and completed work clears t
   assert.equal(done.practiceStatuses[key], undefined);
 });
 
-test("abandoning a writing session preserves its text in archived drafts", () => {
-  const initial = createSeed();
-  const draft = newDraft("education-ai", "exam", 40, "My original words must survive.");
-  const state = applyLearningAction(initial, { type: "draft/start", draft });
+test("an ungraded essay can be set aside and graded later", () => {
+  const draft = submitted("My original words must survive.");
+  const state = applyLearningAction(createSeed(), { type: "draft/start", draft });
   const archived = applyLearningAction(state, { type: "draft/archive" });
   assert.equal(archived.draft, null);
   assert.equal(archived.archivedDrafts[0].essay, draft.essay);
@@ -84,12 +84,4 @@ test("deleting a submission removes its new local planning and feedback referenc
   const cleaned = deleteSubmission(state, "demo-03");
   assert.equal(cleaned.roadmapPlans["2026-11-23"].activities.length, 0);
   assert.deepEqual(cleaned.practiceStatuses, {});
-});
-
-test("draft conflict detection protects text but allows matching text and metadata updates", () => {
-  const draft = newDraft("education-ai", "practice", 40, "My text");
-  assert.equal(draftsConflict(draft, { ...draft, essay: "Other text" }), true);
-  assert.equal(draftsConflict(draft, null), true);
-  assert.equal(draftsConflict(draft, { ...draft, updatedAt: new Date().toISOString() }), false);
-  assert.equal(draftsConflict(null, draft), false);
 });

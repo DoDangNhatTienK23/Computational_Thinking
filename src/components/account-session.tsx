@@ -6,14 +6,17 @@ import { LearningProvider } from "./learning-provider";
 import { AppShell } from "./app-shell";
 import { CatalogProvider } from "./catalog-provider";
 import type { Catalog } from "@/domain/content";
+import type { SessionView } from "@/domain/writing";
+import { WritingSessionProvider } from "./writing-session";
 import type { AccountData } from "@/server/repositories/account";
 
 export interface AccountUser { id: string; name: string; email: string; isAdmin: boolean }
 
-export function AccountSession({ user, account, catalog, googleEnabled, children }: {
+export function AccountSession({ user, account, catalog, openSession, googleEnabled, children }: {
   user: AccountUser;
   account: AccountData;
   catalog: Catalog;
+  openSession: SessionView | null;
   googleEnabled: boolean;
   children: ReactNode;
 }) {
@@ -48,10 +51,12 @@ export function AccountSession({ user, account, catalog, googleEnabled, children
       <div hidden={!sessionReady} inert={!sessionReady}>
         <CatalogProvider catalog={catalog}>
           <LearningProvider key={user.id} userId={user.id} account={account}>
+            <WritingSessionProvider key={user.id} userId={user.id} initial={openSession}>
             {signOutError && <p className="storage-alert" role="alert">{signOutError}</p>}
             <AppShell account={user} googleEnabled={googleEnabled} onSignOut={signOut} signingOut={signingOut}>
               {children}
             </AppShell>
+            </WritingSessionProvider>
           </LearningProvider>
         </CatalogProvider>
       </div>

@@ -1,6 +1,5 @@
 import {
   countWords,
-  remainingTime,
   type Draft,
   type LearningState,
   type PracticeAttempt,
@@ -12,16 +11,7 @@ export type LearningAction =
   | { type: "draft/start"; draft: Draft }
   | { type: "draft/archive" }
   | { type: "draft/restore"; id: string }
-  | { type: "draft/submit"; id: string; now: number }
   | { type: "roadmap/create"; week: string; regenerate?: boolean; submissionId?: string }
-  | {
-      type: "draft/update";
-      patch: Partial<Pick<Draft, "essay">>;
-      updatedAt: string;
-    }
-  | { type: "timer/start"; now: number }
-  | { type: "timer/pause"; now: number }
-  | { type: "timer/extend"; updatedAt: string }
   | { type: "submission/record"; submission: Submission; snapshot: Draft }
   | { type: "submission/delete"; id: string }
   | { type: "practice/draft"; key: string; response: string }
@@ -70,71 +60,6 @@ export function applyLearningAction(
       if (!saved || draft) return state;
       return { ...state, draft: saved, archivedDrafts: state.archivedDrafts.filter((item) => item.id !== action.id) };
     }
-    case "draft/update":
-      return draft && !draft.submittedAt
-        ? {
-            ...state,
-            draft: { ...draft, ...action.patch, updatedAt: action.updatedAt },
-          }
-        : state;
-    case "draft/submit": {
-      if (!draft || draft.id !== action.id || draft.submittedAt || countWords(draft.essay) < 10)
-        return state;
-      const submittedAt = new Date(action.now).toISOString();
-      return {
-        ...state,
-        draft: {
-          ...draft,
-          remainingSeconds: remainingTime(draft, action.now),
-          deadlineAt: null,
-          updatedAt: submittedAt,
-          submittedAt,
-        },
-      };
-    }
-    case "timer/start": {
-      if (!draft || draft.submittedAt || draft.deadlineAt !== null || draft.remainingSeconds <= 0)
-        return state;
-      return {
-        ...state,
-        draft: {
-          ...draft,
-          deadlineAt: action.now + draft.remainingSeconds * 1000,
-          updatedAt: new Date(action.now).toISOString(),
-        },
-      };
-    }
-    case "timer/pause":
-      if (!draft || draft.submittedAt || draft.mode === "exam" || draft.deadlineAt === null)
-        return state;
-      return {
-        ...state,
-        draft: {
-          ...draft,
-          deadlineAt: null,
-          remainingSeconds: remainingTime(draft, action.now),
-          updatedAt: new Date(action.now).toISOString(),
-        },
-      };
-    case "timer/extend":
-      if (
-        !draft ||
-        draft.submittedAt ||
-        draft.durationMinutes >= 120 ||
-        remainingTime(draft, Date.parse(action.updatedAt)) !== 0
-      )
-        return state;
-      return {
-        ...state,
-        draft: {
-          ...draft,
-          mode: "practice",
-          deadlineAt: null,
-          remainingSeconds: 600,
-          durationMinutes: Math.min(120, draft.durationMinutes + 10),
-          updatedAt: action.updatedAt,
-        },
-      };
     case "submission/record":
       return {
         ...state,

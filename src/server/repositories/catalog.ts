@@ -25,7 +25,8 @@ export async function loadPrompts(db: Queryable): Promise<CatalogPrompt[]> {
   const { rows } = await db.query(
     `SELECT * FROM (
        SELECT DISTINCT ON (code) code, version, title, prompt_text, instruction, topic,
-              question_type, focus_criterion, suggested_minutes, difficulty, source, is_hidden, created_at
+              question_type, focus_criterion, suggested_minutes, difficulty, source, created_at,
+              (is_hidden OR license_status = 'unknown') AS is_hidden
          FROM prompts
         WHERE review_status = 'approved'
         ORDER BY code, version DESC

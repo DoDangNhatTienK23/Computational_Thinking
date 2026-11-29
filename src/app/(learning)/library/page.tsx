@@ -15,6 +15,7 @@ import { useCatalog } from "@/components/catalog-provider";
 import { criteria, questionTypes } from "@/domain/models";
 import { useLearning } from "@/components/learning-provider";
 import { useLocale } from "@/components/locale";
+import { WritingApiError, requestRandomPrompt } from "@/services/writing-api";
 import { Badge, Button, EmptyState, PageIntro } from "@/components/ui";
 
 export default function Library() {
@@ -26,6 +27,8 @@ export default function Library() {
   const [type, setType] = useState("all");
   const [difficulty, setDifficulty] = useState("all");
   const [savedOnly, setSavedOnly] = useState(false);
+  const [picking, setPicking] = useState(false);
+  const [pickError, setPickError] = useState("");
   const difficultyNames: Record<number, string> = { 1: t("Dễ", "Easy"), 2: t("Trung bình", "Medium"), 3: t("Khó", "Hard") };
   const filtered = useMemo(
     () =>
@@ -148,22 +151,23 @@ export default function Library() {
         </button>
       </div>
       {syncError && <p className="inline-warning mb-5" role="alert">{syncError}</p>}
+      {pickError && <p className="inline-warning mb-5" role="alert">{pickError}</p>}
       <div className="flex items-center justify-between gap-3 mb-5">
         <p className="muted text-sm">{filtered.length} {t("đề phù hợp", "matching prompts")}</p>
         <Button
           variant="ghost"
-          disabled={!filtered.length}
-          onClick={() => {
-            const recent = new Set(
-              state.submissions
-                .filter((s) => !s.isDemo)
-                .slice(0, 3)
-                .map((s) => s.promptId),
-            );
-            const unused = filtered.filter((p) => !recent.has(p.id));
-            const pool = unused.length ? unused : filtered;
-            const prompt = pool[Math.floor(Math.random() * pool.length)];
-            window.location.assign(`/workspace?prompt=${prompt.id}`);
+          disabled={!filtered.length || picking}
+          onClick={async () => {
+            setPicking(true);
+            setPickError("");
+            try {
+              // Máy chủ chọn theo trọng số, tránh đề gặp gần đây và ghi lịch sử.
+              const picked = await requestRandomPrompt(filtered.map((p) => p.id));
+              window.location.assign(`/workspace?prompt=${picked.code}${picked.repeated ? "&repeated=1" : ""}`);
+            } catch (error) {
+              setPickError(error instanceof WritingApiError ? error.message : t("Chưa chọn được đề. Hãy kiểm tra kết nối và thử lại.", "Could not pick a prompt. Check your connection and try again."));
+              setPicking(false);
+            }
           }}
         >
           <Shuffle size={15} /> {t("Chọn ngẫu nhiên", "Pick a random prompt")}

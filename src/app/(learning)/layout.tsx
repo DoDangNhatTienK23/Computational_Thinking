@@ -5,15 +5,17 @@ import { AccountSession } from "@/components/account-session";
 import { getPool } from "@/server/db";
 import { loadAccount } from "@/server/repositories/account";
 import { loadCatalog } from "@/server/repositories/catalog";
+import { loadOpenSession } from "@/server/repositories/writing";
 
 export default async function LearningLayout({ children }: { children: React.ReactNode }) {
   const session = await getSession();
   if (!session) redirect("/sign-in");
-  const [account, catalog] = await Promise.all([
-    loadAccount(getPool(), session.user.id),
-    loadCatalog(getPool()),
-  ]);
+  const account = await loadAccount(getPool(), session.user.id);
   if (!account) redirect("/sign-in");
+  const [catalog, openSession] = await Promise.all([
+    loadCatalog(getPool()),
+    loadOpenSession(getPool(), session.user.id),
+  ]);
   return (
     <AccountSession
       key={session.user.id}
@@ -21,6 +23,7 @@ export default async function LearningLayout({ children }: { children: React.Rea
       googleEnabled={googleEnabled()}
       account={account}
       catalog={catalog}
+      openSession={openSession}
     >
       {children}
     </AccountSession>

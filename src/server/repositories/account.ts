@@ -56,7 +56,7 @@ export async function saveProfile(db: Queryable, userId: string, profile: Profil
 /** Trả về false nếu mã đề không có hoặc không còn mở để lưu. */
 export async function addBookmark(db: Queryable, userId: string, code: string): Promise<boolean> {
   const prompt = await db.query(
-    `SELECT id, is_hidden FROM prompts WHERE code = $1 AND review_status = 'approved'
+    `SELECT id, (is_hidden OR license_status = 'unknown') AS is_hidden FROM prompts WHERE code = $1 AND review_status = 'approved'
       ORDER BY version DESC LIMIT 1`,
     [code],
   );

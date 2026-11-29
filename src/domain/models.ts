@@ -74,9 +74,6 @@ export const draftSchema = z.object({
   revisionOf: z.string().optional(),
 });
 export type Draft = z.infer<typeof draftSchema>;
-export function draftsConflict(local: Draft | null, incoming: Draft | null): boolean {
-  return !!local?.essay && (local.id !== incoming?.id || local.essay !== incoming.essay);
-}
 export const findingSchema = z.object({
   id: z.string(),
   criterion: z.enum(criterionIds),
@@ -211,24 +208,22 @@ export function formatDate(date: string): string {
     month: "short",
   }).format(new Date(date));
 }
-export function newDraft(
-  promptId: string,
-  mode: Draft["mode"] = "practice",
-  durationMinutes = 40,
-  essay = "",
+/** Bài đã nộp lên máy chủ, giữ trong trình duyệt cho đến khi chấm xong. */
+export function submittedDraft(
+  submission: { id: string; promptCode: string; mode: Draft["mode"]; content: string; durationSeconds: number; elapsedSeconds: number; submittedAt: string },
   revisionOf?: string,
 ): Draft {
-  const timestamp = new Date().toISOString();
-  return {
-    id: crypto.randomUUID(),
-    promptId,
-    essay,
-    mode,
-    durationMinutes,
-    remainingSeconds: durationMinutes * 60,
+  return draftSchema.parse({
+    id: submission.id,
+    promptId: submission.promptCode,
+    essay: submission.content,
+    mode: submission.mode,
+    durationMinutes: submission.durationSeconds / 60,
+    remainingSeconds: submission.durationSeconds - submission.elapsedSeconds,
     deadlineAt: null,
-    createdAt: timestamp,
-    updatedAt: timestamp,
+    createdAt: submission.submittedAt,
+    updatedAt: submission.submittedAt,
+    submittedAt: submission.submittedAt,
     revisionOf,
-  };
+  });
 }

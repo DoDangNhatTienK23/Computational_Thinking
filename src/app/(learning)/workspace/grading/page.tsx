@@ -69,7 +69,7 @@ export default function GradingPage() {
   if (!draft?.submittedAt) return (
     <div className="container page-body">
       <div className="panel">
-        <EmptyState title={t("Bạn chưa có bài chờ chấm", "No essay awaiting grading")} description={t("Nộp bài từ phòng viết để bắt đầu chấm.", "Submit an essay from the writing room to start grading.")} href="/workspace" label={t("Về phòng viết", "Back to the writing room")} />
+        <EmptyState title={t("Bạn chưa có bài chờ chấm", "No essay awaiting grading")} description={t("Nộp bài từ phòng viết để bắt đầu chấm.", "Submit an essay from the writing room to start grading.")} href="/library" label={t("Khám phá thư viện đề", "Browse the prompt library")} />
       </div>
     </div>
   );
@@ -84,7 +84,7 @@ export default function GradingPage() {
         {error ? (
           <>
             <p className="inline-warning mt-5" role="alert">{error}</p>
-            <p className="muted mt-3">{t("Bài đã nộp vẫn được lưu trên trình duyệt này.", "Your submitted essay is saved in this browser.")}</p>
+            <p className="muted mt-3">{t("Bài đã nộp được lưu trong tài khoản. Bạn có thể chấm lại sau trên trình duyệt này.", "Your submitted essay is saved in your account. You can retry grading later in this browser.")}</p>
             <div className="flex flex-wrap gap-3 mt-4">
               <Button onClick={() => void grade()}>{evaluated.current ? t("Thử lưu lại", "Retry saving") : t("Chấm lại bài đã nộp", "Retry grading")}</Button>
               <Button variant="secondary" onClick={() => {

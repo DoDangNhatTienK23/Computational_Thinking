@@ -12,11 +12,9 @@ import {
 import { createSeed } from "@/data/seed";
 import {
   BrowserLearningRepository,
-  STORAGE_KEY,
   accountStorageKey,
-  importLegacyLearningData,
 } from "@/repositories/learning-repository";
-import { stateSchema, draftsConflict, type LearningState, type Draft } from "@/domain/models";
+import { stateSchema, type LearningState } from "@/domain/models";
 import type { LearningAction } from "@/domain/learning";
 import type { LearningRepository } from "@/repositories/learning-repository";
 import { applyAndPersist } from "@/services/learning-state";
@@ -28,11 +26,8 @@ interface LearningContextValue {
   ready: boolean;
   storageError: string | null;
   dispatch: (action: LearningAction) => boolean;
-  updateDraft: (patch: Partial<Pick<Draft, "essay">>) => void;
   reset: () => boolean;
   importData: (text: string) => void;
-  legacyAvailable: boolean;
-  importLegacy: () => void;
   /** Lỗi khi ghi đề đã lưu lên máy chủ. */
   syncError: string | null;
   saveProfile: (profile: Profile) => Promise<boolean>;
@@ -60,9 +55,6 @@ export function LearningProvider({ children, userId, account }: {
   const repository = useRef<LearningRepository | null>(null);
   const current = useRef(state);
   const corrupt = useRef(false);
-  const conflictDetected = useRef(false);
-  const locallyEditedDraft = useRef<string | null>(null);
-  const [legacyAvailable, setLegacyAvailable] = useState(false);
   useEffect(() => {
     try {
       repository.current = new BrowserLearningRepository(window.localStorage, storageKey);
@@ -71,7 +63,6 @@ export function LearningProvider({ children, userId, account }: {
         current.current = fromServer(saved);
         setState(current.current);
       }
-      setLegacyAvailable(window.localStorage.getItem(STORAGE_KEY) !== null);
     } catch {
       corrupt.current = true;
       setStorageError(
@@ -80,23 +71,10 @@ export function LearningProvider({ children, userId, account }: {
     }
     setReady(true);
     const sync = (event: StorageEvent) => {
-      if (event.key === STORAGE_KEY) {
-        setLegacyAvailable(event.newValue !== null);
-        return;
-      }
       if (event.key !== storageKey && event.key !== null) return;
-      if (conflictDetected.current) return;
       try {
         const stored = repository.current?.load();
         const incoming = stored ? fromServer(stored) : initial();
-        if (locallyEditedDraft.current === current.current.draft?.id && draftsConflict(current.current.draft, incoming.draft)) {
-          conflictDetected.current = true;
-          corrupt.current = true;
-          setStorageError(current.current.profile.language === "en"
-            ? "Another tab changed this draft. Your text is kept in this tab. Download it or export a backup before reloading to choose the other version."
-            : "Bản nháp đã thay đổi ở tab khác. Nội dung tại tab này đang được giữ. Hãy tải bản nháp hoặc xuất bản sao trước khi tải lại để chọn bản bên kia.");
-          return;
-        }
         current.current = incoming;
         setState(incoming);
         corrupt.current = false;
@@ -132,17 +110,6 @@ export function LearningProvider({ children, userId, account }: {
     },
     [],
   );
-  const updateDraft = useCallback(
-    (patch: Partial<Pick<Draft, "essay">>) => {
-      locallyEditedDraft.current = current.current.draft?.id ?? null;
-      dispatch({
-        type: "draft/update",
-        patch,
-        updatedAt: new Date().toISOString(),
-      });
-    },
-    [dispatch],
-  );
   const reset = useCallback(() => {
     const fresh = initial();
     try {
@@ -150,7 +117,6 @@ export function LearningProvider({ children, userId, account }: {
         repository.current = new BrowserLearningRepository(window.localStorage, storageKey);
       repository.current.save(fresh);
       corrupt.current = false;
-      conflictDetected.current = false;
       current.current = fresh;
       setState(fresh);
       setStorageError(null);
@@ -169,21 +135,10 @@ export function LearningProvider({ children, userId, account }: {
     const merged = fromServer(restored);
     repository.current.save(merged);
     corrupt.current = false;
-    conflictDetected.current = false;
     current.current = merged;
     setState(merged);
     setStorageError(null);
   }, [storageKey, fromServer]);
-  const importLegacy = useCallback(() => {
-    if (!repository.current) throw new Error("Storage unavailable");
-    const restored = fromServer(importLegacyLearningData(window.localStorage, repository.current));
-    current.current = restored;
-    setState(restored);
-    corrupt.current = false;
-    conflictDetected.current = false;
-    setStorageError(null);
-    setLegacyAvailable(false);
-  }, [fromServer]);
   const saveProfile = useCallback(
     async (profile: Profile) => {
       try {
@@ -232,11 +187,8 @@ export function LearningProvider({ children, userId, account }: {
         ready,
         storageError,
         dispatch,
-        updateDraft,
         reset,
         importData,
-        legacyAvailable,
-        importLegacy,
         syncError,
         saveProfile,
         toggleBookmark,

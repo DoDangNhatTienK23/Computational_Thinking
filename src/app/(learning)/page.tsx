@@ -29,8 +29,8 @@ import {
   criteria,
   criterionIds,
   countWords,
-  remainingTime,
 } from "@/domain/models";
+import { useWritingSession } from "@/components/writing-session";
 import { useCatalog } from "@/components/catalog-provider";
 import { learningProgress } from "@/domain/learning";
 
@@ -47,7 +47,8 @@ export default function Dashboard() {
   const { t } = useLocale();
   const sample = state.submissions.find((s) => s.isDemo);
   const { getPrompt } = useCatalog();
-  const draftPrompt = state.draft ? getPrompt(state.draft.promptId) : null;
+  const { session: writing } = useWritingSession();
+  const draftPrompt = writing ? getPrompt(writing.promptCode) : null;
   const progress = learningProgress(state);
   const { personal, latest } = progress;
   const scored = personal.filter((s) => s.evaluation.overall !== null).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
@@ -135,33 +136,33 @@ export default function Dashboard() {
             <div className="flex items-center justify-between">
               <span className="eyebrow flex items-center gap-2">
                 <span className="status-dot" />
-                {state.draft ? t("TIẾP TỤC BẢN NHÁP", "CONTINUE YOUR DRAFT") : t("BƯỚC NHỎ HÔM NAY", "A SMALL STEP TODAY")}
+                {writing ? t("TIẾP TỤC BẢN NHÁP", "CONTINUE YOUR DRAFT") : t("BƯỚC NHỎ HÔM NAY", "A SMALL STEP TODAY")}
               </span>
               <span className="step-number">01 / 04</span>
             </div>
             <h2>{draftPrompt?.title ?? t("Đưa một luận điểm đi xa hơn", "Take an argument further")}</h2>
             <p>
-              {state.draft
-                ? t("Bản nháp được lưu trên thiết bị này. Tiếp tục ngay từ nơi bạn dừng lại.", "Your draft is saved on this device. Continue where you left off.")
+              {writing
+                ? t("Bản nháp được lưu trong tài khoản. Tiếp tục ngay từ nơi bạn dừng lại.", "Your draft is saved to your account. Continue where you left off.")
                 : t("Thêm một lý do, một ví dụ và một kết nối rõ ràng. Chỉ 5 phút để luyện điều tạo nên khác biệt.", "Add a reason, an example and a clear connection. Five focused minutes to practise.")}
             </p>
             <div className="next-step-meta">
               <span>
                 <Clock3 size={14} />
-                {state.draft
-                  ? `${Math.ceil(remainingTime(state.draft) / 60)} ${t("phút còn lại", "minutes left")}`
+                {writing
+                  ? `${Math.ceil(writing.remainingSeconds / 60)} ${t("phút còn lại", "minutes left")}`
                   : t("5 phút tập trung", "5 focused minutes")}
               </span>
               <span>
                 <PenLine size={14} />
-                {state.draft
-                  ? `${countWords(state.draft.essay)} ${t("từ đã viết", "words written")}`
+                {writing
+                  ? `${countWords(writing.content)} ${t("từ đã viết", "words written")}`
                   : "Task Response"}
               </span>
             </div>
             <Link
               href={
-                state.draft
+                writing
                   ? "/workspace"
                   : latest
                     ? `/practice?submission=${latest.id}&finding=${latest.evaluation.findings[0]?.id ?? ""}`
@@ -169,8 +170,8 @@ export default function Dashboard() {
               }
               className="btn btn-primary w-full"
             >
-              {state.draft ? <Play size={15} /> : <Sparkles size={16} />}
-              {state.draft ? t("Tiếp tục viết", "Continue writing") : t("Bắt đầu bài luyện", "Start practising")}
+              {writing ? <Play size={15} /> : <Sparkles size={16} />}
+              {writing ? t("Tiếp tục viết", "Continue writing") : t("Bắt đầu bài luyện", "Start practising")}
               <ArrowRight size={16} className="ml-auto" />
             </Link>
             <Link href="/library" className="quiet-link">

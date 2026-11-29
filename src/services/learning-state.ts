@@ -13,9 +13,9 @@ export function applyAndPersist(
     repository.save(next);
     return { state: next, saved: true };
   } catch {
-    // Keep an editable draft until its submission is durable.
+    // Giữ bài chờ chấm cho đến khi báo cáo được lưu.
     return {
-      state: action.type === "submission/record" || action.type === "draft/submit" ? state : next,
+      state: action.type === "submission/record" ? state : next,
       saved: false,
     };
   }

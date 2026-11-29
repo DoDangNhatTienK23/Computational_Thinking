@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ArrowRight, Check, Clock3, Info, PenLine, RotateCcw } from "lucide-react";
 import { useLearning } from "@/components/learning-provider";
 import { useLocale } from "@/components/locale";
+import { useWritingSession } from "@/components/writing-session";
 import { Badge, Button, PageIntro } from "@/components/ui";
 import { useCatalog } from "@/components/catalog-provider";
 import { criteria, levels } from "@/domain/models";
@@ -14,6 +15,7 @@ import { activityStatus, buildWeeklyPlan, practiceFindings, weekStart } from "@/
 export default function Plan() {
   const { state, dispatch, ready, storageError } = useLearning();
   const { t } = useLocale();
+  const { session: writing } = useWritingSession();
   const { getPrompt, getExercise, exerciseTitle } = useCatalog();
   const [currentWeek] = useState(() => weekStart());
   const [selectedWeek, setSelectedWeek] = useState(currentWeek);
@@ -57,7 +59,7 @@ export default function Plan() {
             const unavailable = activity.kind === "practice" && !finding;
             const status = activityStatus(state, activity, selectedWeek);
             const title = activity.kind === "write" ? t("Viết một bài Task 2", "Write a Task 2 essay") : activity.kind === "guide" ? t("Hiểu bốn tiêu chí chấm", "Understand the four criteria") : finding ? t(exerciseTitle(finding.skill) ?? `Luyện ${finding.criterion}`, `Practice ${finding.criterion}`) : t("Bài luyện không còn khả dụng", "Practice is no longer available");
-            const href = activity.kind === "write" ? state.draft ? "/workspace" : "/library" : activity.kind === "guide" ? "/guide" : `/practice?${new URLSearchParams({ submission: activity.submissionId ?? "", finding: activity.findingId ?? "", week: selectedWeek })}`;
+            const href = activity.kind === "write" ? writing ? "/workspace" : "/library" : activity.kind === "guide" ? "/guide" : `/practice?${new URLSearchParams({ submission: activity.submissionId ?? "", finding: activity.findingId ?? "", week: selectedWeek })}`;
             return <article className={`plan-step panel ${status === "done" ? "done" : ""}`} key={activity.id}>
               <div className="plan-number">{status === "done" ? <Check size={21} /> : String(i + 1).padStart(2, "0")}</div>
               <div className="plan-step-content">
