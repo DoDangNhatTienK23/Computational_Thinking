@@ -20,7 +20,7 @@ interface Pending { promptId: string; essay?: string; revisionOf?: string }
 
 export function Workspace() {
   const { submissions } = useLearning();
-  const { open: loadRecord } = useSubmissions();
+  const { open: loadRecord, records } = useSubmissions();
   const { userId, session, setSession } = useWritingSession();
   const { t } = useLocale();
   const { getPrompt, prompts } = useCatalog();
@@ -91,9 +91,11 @@ export function Workspace() {
     setError("");
     if (!requested || !getPrompt(requested)?.available) return setPending(null);
     const original = revision ? submissions.find((s) => s.id === revision) : undefined;
-    const current = session && session.promptCode === requested && (!original || session.revisionOf === original.id);
-    setPending(current ? null : { promptId: requested, essay: original?.essay, revisionOf: original?.id });
-  }, [load, requestKey, requested, revision, session, submissions, getPrompt]);
+    const record = revision && !original ? records.find((item) => item.id === revision) : undefined;
+    const revisionOf = original?.id ?? record?.id;
+    const current = session && session.promptCode === requested && (!revisionOf || session.revisionOf === revisionOf);
+    setPending(current ? null : { promptId: requested, essay: original?.essay ?? record?.content, revisionOf });
+  }, [load, requestKey, requested, revision, session, submissions, records, getPrompt]);
 
   async function start() {
     if (!pending) return;

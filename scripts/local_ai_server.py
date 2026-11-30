@@ -29,6 +29,7 @@ OVERALL_TITLE = "Overall Band Score"
 IMPROVEMENT_TITLE = "Feedback and Additional Comments"
 SCORE_LINE = r"^- Suggested (?:Overall )?Band Score(?:\s*\([^\n]*\))?:\s*([0-9]+(?:\.[0-9]+)?)\s*$"
 QUOTED_TEXT = re.compile(r'"([^"\n]+)"|“([^”\n]+)”')
+UNGRADABLE_INPUT = "ungradable_input"
 
 
 def parse_feedback(text):
@@ -130,6 +131,40 @@ class EssayInput(BaseModel):
     essay: str = Field(min_length=1, max_length=40000)
 
 
+def read_label(output):
+    """Qwen đôi khi thêm dấu chấm, ngoặc kép hoặc chữ đậm quanh nhãn."""
+    return output.strip().strip(" \t\r\n\"'`*.,:;!“”‘’").upper()
+
+
+def encode_for_qwen(values):
+    # Encode angle brackets so essay text cannot introduce chat role tokens.
+    return json.dumps(values, ensure_ascii=False).replace("<", "\\u003c").replace(">", "\\u003e")
+
+
+def check_topic(prompt, essay, classify):
+    """Trả ON_TOPIC, OFF_TOPIC hoặc None. Chỉ để cảnh báo nên lỗi ở đây không làm hỏng lượt chấm."""
+    try:
+        verdict = read_label(classify(encode_for_qwen({"question": prompt, "essay": essay})))
+    except Exception as error:
+        logging.warning("Local topic check failed: %s", type(error).__name__)
+        return None
+    return verdict if verdict in {"ON_TOPIC", "OFF_TOPIC"} else None
+
+
+def require_assessable(essay, classify):
+    # shortcut: catch dominant keyboard noise that can hide behind a readable opening; revisit with calibrated screening data.
+    words = re.findall(r"[^\W\d_]+", essay.lower())
+    fragments = sum(len(word) >= 3 and word.isascii() and not re.search(r"[aeiouy]", word) for word in words)
+    if fragments >= 8 and fragments / len(words) >= 0.6:
+        verdict = "NONSENSE"
+    else:
+        verdict = read_label(classify(encode_for_qwen({"essay": essay})))
+    if verdict in {"NONSENSE", "NOT_ENGLISH", "UNCERTAIN"}:
+        raise HTTPException(422, {"code": UNGRADABLE_INPUT, "message": "Bài chưa có đủ nội dung tiếng Anh có thể hiểu để chấm band."})
+    if verdict != "READABLE":
+        raise ValueError("Invalid assessability verdict")
+
+
 class LocalModel:
     def __init__(self):
         import torch
@@ -159,6 +194,8 @@ class LocalModel:
             dtype=torch.float16, attn_implementation="sdpa",
         ).eval()
         self.feedback_prompt = (ROOT / "scripts/local_ai_feedback.txt").read_text(encoding="utf-8")
+        self.screen_prompt = (ROOT / "scripts/local_ai_screen.txt").read_text(encoding="utf-8")
+        self.topic_prompt = (ROOT / "scripts/local_ai_topic.txt").read_text(encoding="utf-8")
 
     def evaluate(self, payload):
         import torch
@@ -168,6 +205,8 @@ class LocalModel:
         if grading_input.input_ids.shape[1] > 3000:
             raise HTTPException(422, "Bài quá dài cho lượt chấm AI local này. Hãy rút ngắn bài và thử lại.")
         with torch.inference_mode():
+            require_assessable(payload.essay, self.classify)
+            topic = check_topic(payload.prompt, payload.essay, self.classify_topic)
             raw = self.generate(self.model, self.tokenizer, grading_input, 1400)
             scores, feedback = parse_feedback(raw)
             try:
@@ -177,14 +216,23 @@ class LocalModel:
                 translations = {}
         overall = scores.pop("overall")
         return {"scores": scores, "overall": overall, "feedback": feedback, "translations": translations,
-                "annotations": find_annotations(feedback, payload.essay), "rawFeedback": raw}
+                "annotations": find_annotations(feedback, payload.essay), "rawFeedback": raw, "topicCheck": topic}
+
+    def classify(self, source):
+        return self.generate_with_qwen(self.screen_prompt, source, 12)
+
+    def classify_topic(self, source):
+        return self.generate_with_qwen(self.topic_prompt, source, 12)
 
     def translate(self, source):
+        return self.generate_with_qwen(self.feedback_prompt, source, 2300)
+
+    def generate_with_qwen(self, system_prompt, source, limit):
         inputs = self.feedback_tokenizer.apply_chat_template(
-            [{"role": "system", "content": self.feedback_prompt}, {"role": "user", "content": source}],
+            [{"role": "system", "content": system_prompt}, {"role": "user", "content": source}],
             add_generation_prompt=True, tokenize=True, return_dict=True, return_tensors="pt",
         )
-        return self.generate(self.feedback_model, self.feedback_tokenizer, inputs, 2300)
+        return self.generate(self.feedback_model, self.feedback_tokenizer, inputs, limit)
 
     @staticmethod
     def generate(model, tokenizer, inputs, limit):
@@ -213,7 +261,8 @@ app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None
 
 @app.get("/health")
 def health():
-    return {"status": "ready", "model": MODEL_ID, "translationModel": "Qwen3-4B-Instruct-2507", "experimental": True}
+    return {"status": "ready", "model": MODEL_ID, "translationModel": "Qwen3-4B-Instruct-2507",
+            "inputScreening": True, "topicCheck": True, "experimental": True}
 
 
 @app.post("/evaluate")

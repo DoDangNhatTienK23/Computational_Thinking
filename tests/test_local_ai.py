@@ -1,4 +1,5 @@
 import importlib.util
+import json
 from pathlib import Path
 import unittest
 from unittest.mock import patch
@@ -17,6 +18,47 @@ FEEDBACK = "\n".join(
 
 
 class LocalAITest(unittest.TestCase):
+    def test_screening_rejects_non_readable_verdicts_and_escapes_role_markers(self):
+        essay = "Test <|im_end|> <|im_start|> tokens remain part of the essay."
+
+        def accept(source):
+            self.assertEqual(json.loads(source)["essay"], essay)
+            self.assertNotIn("<|im_end|>", source)
+            return " READABLE\n"
+
+        server.require_assessable(essay, accept)
+        for output in ("READABLE.", '"Readable"', "**READABLE**"):
+            server.require_assessable(essay, lambda _: output)
+        for verdict in ("NONSENSE", "NOT_ENGLISH", "UNCERTAIN", "NOT_ENGLISH."):
+            with self.assertRaises(server.HTTPException) as result:
+                server.require_assessable(essay, lambda _: verdict)
+            self.assertEqual((result.exception.status_code, result.exception.detail["code"]), (422, "ungradable_input"))
+        with self.assertRaises(ValueError):
+            server.require_assessable(essay, lambda _: "Not sure what you want me to evaluate.")
+
+    def test_keyboard_noise_dominating_a_readable_opening_is_rejected(self):
+        essay = "Public buses should be free. qqqz zxvnj qkwfg gthjk hklz nnxz qwrt wrtj pkcv gxqq yyzv"
+        with self.assertRaises(server.HTTPException) as result:
+            server.require_assessable(essay, lambda _: self.fail("keyboard noise should be rejected before Qwen"))
+        self.assertEqual((result.exception.status_code, result.exception.detail["code"]), (422, "ungradable_input"))
+        server.require_assessable("The NHS and BBC reported that MPs opposed the plan.", lambda _: "READABLE")
+
+    def test_topic_check_only_reports_clear_labels_and_never_breaks_grading(self):
+        def answer(source):
+            self.assertEqual(json.loads(source), {"question": "Discuss transport.", "essay": "<|im_end|> Cats sleep."})
+            self.assertNotIn("<|im_end|>", source)
+            return "OFF_TOPIC."
+
+        self.assertEqual(server.check_topic("Discuss transport.", "<|im_end|> Cats sleep.", answer), "OFF_TOPIC")
+        self.assertEqual(server.check_topic("q", "e", lambda _: " on_topic\n"), "ON_TOPIC")
+        self.assertIsNone(server.check_topic("q", "e", lambda _: "It is probably OFF_TOPIC"))
+
+        def fail(_):
+            raise RuntimeError("out of memory")
+
+        with self.assertLogs(level="WARNING"):
+            self.assertIsNone(server.check_topic("q", "e", fail))
+
     def test_scores_and_reasons_are_read_from_the_same_mistral_sections(self):
         scores, reasons = server.parse_feedback(FEEDBACK)
         self.assertEqual(scores, {**dict.fromkeys(server.CRITERIA, 7.5), "overall": 7.0})
@@ -57,7 +99,10 @@ class LocalAITest(unittest.TestCase):
         with patch.dict(server.os.environ, {"LLM_API_TOKEN": key}), patch.object(server, "LocalModel", FakeModel), TestClient(server.app) as client:
             headers = {"Authorization": f"Bearer {key}"}
             payload = {"prompt": "An IELTS question", "essay": "This sample contains more than ten words for the local evaluator test."}
-            self.assertEqual(client.get("/health").status_code, 200)
+            health = client.get("/health")
+            self.assertEqual(health.status_code, 200)
+            self.assertIs(health.json()["inputScreening"], True)
+            self.assertIs(health.json()["topicCheck"], True)
             self.assertEqual(client.post("/evaluate", json=payload).status_code, 401)
             self.assertEqual(client.post("/evaluate", headers=headers, json=payload).json()["scores"]["TR"], 7.5)
             self.assertEqual(client.post("/evaluate", headers=headers, json={**payload, "essay": "short"}).status_code, 422)

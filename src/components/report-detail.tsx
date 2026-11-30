@@ -18,6 +18,7 @@ import {
   FileText,
   Download,
   ChevronRight,
+  AlertTriangle,
 } from "lucide-react";
 import { useLearning } from "./learning-provider";
 import { useSubmissions } from "./submissions-provider";
@@ -41,7 +42,9 @@ import { systemText } from "@/domain/system-text";
 
 const limitationTexts: Record<LimitationId, [string, string]> = {
   uncalibrated: ["Mô hình thử nghiệm, chưa hiệu chuẩn với giám khảo.", "Experimental model, not calibrated against examiners."],
-  no_offtopic_check: ["Không phát hiện được bài lạc đề.", "Off-topic essays are not detected."],
+  no_offtopic_check: ["Bài này không được kiểm tra lạc đề.", "This essay was not checked for relevance to the question."],
+  offtopic_ai_check: ["AI chỉ kiểm tra lạc đề ở mức cơ bản và có thể bỏ sót.", "The AI relevance check is basic and can miss off-topic essays."],
+  off_topic_suspected: ["AI nhận thấy bài có thể lạc đề.", "The AI found that the essay may be off topic."],
   short_essay: ["Bài dưới 250 từ nên kết quả kém tin cậy.", "The essay is under 250 words, so the result is less reliable."],
   no_quotes: ["AI không trích đoạn nào cụ thể trong bài.", "The AI did not quote any specific passage."],
   basic_checks: ["Chỉ kiểm tra cơ bản: không chấm band, không đánh giá nội dung.", "Basic checks only: no band and no judgement of content."],
@@ -209,7 +212,8 @@ export function ReportDetail({ id }: { id: string }) {
     ].filter(Boolean).join("\n")).join("\n\n");
     const localized = mistral ? [...criterionIds.map((c) => `${c}\n${translated?.[c] || mistral.feedback[c]}`), improvement].filter(Boolean).join("\n\n") : "";
     const checks = s.evaluation.proofreading?.map((f) => `${t("Đoạn", "Paragraph")} ${f.paragraph} · ${f.evidence}: ${language === "en" ? f.explanationEn : f.explanation} ${f.suggestion ?? f.action}`).join("\n");
-    const report = `BANDCRAFT\nProvider: ${s.evaluation.provider} · Rubric: ${s.evaluation.rubricVersion}\nBand: ${s.evaluation.overall ?? "—"}\n${scores}\n${prompt?.text}\n${prompt?.instruction}\n\n${s.essay}\n\n${summary}\n\n${[localized, s.evaluation.rawFeedback ?? notes, checks].filter(Boolean).join("\n\n")}\n\n${t("Không phải kết quả thi chính thức.", "Not an official exam result.")}`;
+    const warning = record?.report?.limitations.includes("off_topic_suspected") ? `${t(...limitationTexts.off_topic_suspected)}\n` : "";
+    const report = `BANDCRAFT\n${warning}Provider: ${s.evaluation.provider} · Rubric: ${s.evaluation.rubricVersion}\nBand: ${s.evaluation.overall ?? "—"}\n${scores}\n${prompt?.text}\n${prompt?.instruction}\n\n${s.essay}\n\n${summary}\n\n${[localized, s.evaluation.rawFeedback ?? notes, checks].filter(Boolean).join("\n\n")}\n\n${t("Không phải kết quả thi chính thức.", "Not an official exam result.")}`;
     const url = URL.createObjectURL(
       new Blob([report], { type: "text/plain;charset=utf-8" }),
     );
@@ -272,6 +276,14 @@ export function ReportDetail({ id }: { id: string }) {
           </Link>
         </div>
       </div>
+      {record?.report?.limitations.includes("off_topic_suspected") && <div className="inline-warning mb-5" role="status">
+        <AlertTriangle size={18} aria-hidden="true" />
+        <div>
+          <p><strong>{t("Bài có thể lạc đề.", "Your essay may be off topic.")}</strong> {t("Band bên dưới có thể cao hơn thực tế. Hãy đọc lại đề, và nếu bài trả lời chuyện khác thì viết lại.", "The band below may be higher than it should be. Reread the question and rewrite your essay if it answers something else.")}</p>
+          {prompt && <p className="mt-2" lang="en">{prompt.text} {prompt.instruction}</p>}
+          <p className="mt-2"><Link className="text-link" href={`/workspace?prompt=${submission.promptId}&revision=${id}`}>{t("Tự sửa bài", "Revise your essay")}</Link> · {t("AI có thể đoán sai; nếu bài đúng đề, bạn bỏ qua cảnh báo này.", "The AI can be wrong; ignore this warning if your essay answers the question.")}</p>
+        </div>
+      </div>}
       <div className="report-overview">
         <div className="report-overall">
           <span className="micro-label">

@@ -66,6 +66,25 @@ test("unavailable, busy and timed-out AI requests remain retryable failures", as
   }
 });
 
+test("the local adapter passes the topic check through and ignores unknown values", async () => {
+  const of = async (topicCheck: unknown) => {
+    const request = (async () => Response.json({
+      scores: { TR: 6, CC: 6, LR: 6, GRA: 6 }, overall: 6, annotations: [], rawFeedback: "raw", translations: {},
+      feedback: { TR: "a", CC: "b", LR: "c", GRA: "d", overall: "e", improvement: "" }, topicCheck,
+    })) as typeof fetch;
+    return (await createLocalEvaluator("http://127.0.0.1:8001", token, request).evaluate("An essay.", "education-ai")).topicCheck;
+  };
+  assert.equal(await of("OFF_TOPIC"), "OFF_TOPIC");
+  assert.equal(await of("ON_TOPIC"), "ON_TOPIC");
+  for (const value of [null, undefined, "MAYBE"]) assert.equal(await of(value), undefined);
+});
+
+test("the local adapter retains the input rejection from FastAPI", async () => {
+  const request = (async () => Response.json({ detail: { code: "ungradable_input", message: "Bài chưa có nội dung có nghĩa." } }, { status: 422 })) as typeof fetch;
+  await assert.rejects(createLocalEvaluator("http://127.0.0.1:8001", token, request).evaluate("Broken input", "education-ai"),
+    (error) => error instanceof LocalEvaluationError && error.status === 422 && error.code === "ungradable_input");
+});
+
 test("local configuration rejects public hosts, embedded credentials, and missing keys", () => {
   for (const url of ["https://example.com", "http://192.168.1.2:8001", "http://key@127.0.0.1:8001", "http://127.0.0.1:8001/?key=secret", "http://127.0.0.1:8001/path"]) {
     assert.throws(() => createLocalEvaluator(url, token), LocalEvaluationError);

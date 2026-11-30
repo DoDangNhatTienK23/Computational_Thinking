@@ -6,9 +6,10 @@ export const MAX_RUNS_PER_SUBMISSION = 3;
 /** Chu kỳ trang web hỏi lại trạng thái các bài đang chờ chấm. */
 export const STATUS_POLL_MS = 5000;
 export const MAX_NOTE_CHARS = 1000;
+export const UNGRADABLE_INPUT = "ungradable_input";
 
 export const runStatuses = ["queued", "running", "succeeded", "failed"] as const;
-export const limitationIds = ["uncalibrated", "no_offtopic_check", "short_essay", "no_quotes", "basic_checks"] as const;
+export const limitationIds = ["uncalibrated", "no_offtopic_check", "offtopic_ai_check", "off_topic_suspected", "short_essay", "no_quotes", "basic_checks"] as const;
 export type LimitationId = (typeof limitationIds)[number];
 
 export const feedbackRatingSchema = z.object({

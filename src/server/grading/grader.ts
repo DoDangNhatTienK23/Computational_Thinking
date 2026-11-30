@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { z } from "zod";
 import type { Evaluation } from "../../domain/models";
+import { UNGRADABLE_INPUT } from "../../domain/submissions";
 import { basicEvaluator } from "../../services/evaluator";
 import { createLocalEvaluator, LocalEvaluationError } from "../../services/local-evaluator";
 import { claimRun, completeRun, failRun, type ClaimedRun, type RunMeta } from "../repositories/assessment-queue";
@@ -24,10 +25,10 @@ export const basicGrader: Grader = {
   assess: (essay, prompt) => basicEvaluator.evaluate(essay, prompt.id),
 };
 
-const health = z.object({ status: z.literal("ready"), model: z.string(), translationModel: z.string().optional() });
-const promptFiles = ["scripts/local_ai_prompt.txt", "scripts/local_ai_feedback.txt"];
+const health = z.object({ status: z.literal("ready"), model: z.string(), translationModel: z.string().optional(), inputScreening: z.literal(true), topicCheck: z.literal(true) });
+const promptFiles = ["scripts/local_ai_prompt.txt", "scripts/local_ai_feedback.txt", "scripts/local_ai_screen.txt", "scripts/local_ai_topic.txt"];
 
-/** Mã phiên bản của hai câu lệnh cho AI: đổi nội dung file thì mã đổi. */
+/** Mã phiên bản của các câu lệnh cho AI: đổi nội dung file thì mã đổi. */
 function promptVersion() {
   const hash = createHash("sha256");
   for (const file of promptFiles) hash.update(readFileSync(file, "utf8").replace(/\r\n/g, "\n"));
@@ -77,6 +78,19 @@ export function classifyFailure(error: unknown): { code: string; transient: bool
 
 export type ProcessResult = "idle" | "succeeded" | "retry" | "failed" | "discarded";
 
+function isClearlyUnassessable(essay: string): boolean {
+  // shortcut: catch repeated placeholders and code-like strings until a content-quality check is calibrated.
+  const tokens = essay.normalize("NFKC").toLowerCase()
+    .replace(/&(?:nbsp|#0*32|#x0*20);/gi, " ")
+    .replace(/\*/g, "")
+    .match(/[\p{L}\p{N}]+/gu) ?? [];
+  if (tokens.length >= 10 && tokens.every((token) => token === tokens[0])) return true;
+  // Bài thật 250 từ thường có trên 40% là từ khác nhau; dưới 20% là chép lặp.
+  if (tokens.length >= 50 && new Set(tokens).size / tokens.length < 0.2) return true;
+  const codes = tokens.filter((token) => /\p{N}/u.test(token) && (token.match(/\p{L}/gu)?.length ?? 0) <= 4);
+  return codes.length >= 5 && codes.length / tokens.length >= 0.75;
+}
+
 /** Nhận một lượt chấm đang chờ, chấm và lưu kết quả. */
 export async function processNext(
   pool: Connectable & Queryable,
@@ -90,6 +104,7 @@ export async function processNext(
   const started = Date.now();
   const timing = () => ({ provider: grader.provider, latencyMs: Date.now() - started });
   try {
+    if (isClearlyUnassessable(run.essay)) return await failRun(pool, run, UNGRADABLE_INPUT, false, timing());
     let records;
     try {
       records = toRecords(run.essay, await grader.assess(run.essay, run.prompt));
