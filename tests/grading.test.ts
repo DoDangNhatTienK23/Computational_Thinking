@@ -98,6 +98,8 @@ test("the worker refuses obvious placeholders before calling the model and accep
     { name: "reported input", content: gibberish, blocked: true },
     { name: "reported input as plain text", content: gibberish.replace(/\*|&#x20;/g, ""), blocked: true },
     { name: "repeated placeholder", content: "asdf ".repeat(12), blocked: true },
+    { name: "a few made-up words repeated", content: "abababababa a ababa abab ".repeat(20), blocked: true },
+    { name: "one sentence copied many times", content: "I think education is very important. ".repeat(20), blocked: true },
     { name: "short English answer", content: essay, blocked: false },
     { name: "English with numbers and acronyms", content: "In 2025, 5G and Wi-Fi 6 helped schools deliver lessons to 120 students in rural areas.", blocked: false },
   ];
@@ -120,6 +122,16 @@ test("the worker refuses obvious placeholders before calling the model and accep
   });
 });
 
+test("the topic check becomes a warning and lowers confidence without removing the band", () => {
+  const of = (topicCheck?: "ON_TOPIC" | "OFF_TOPIC") => toRecords("word ".repeat(260) + essay, aiResult({ topicCheck }));
+  const off = of("OFF_TOPIC");
+  assert.ok(off.limitations.includes("off_topic_suspected") && !off.limitations.includes("no_offtopic_check"));
+  assert.deepEqual([off.confidence, off.overall], ["low", aiResult().overall]);
+  assert.ok(of("ON_TOPIC").limitations.includes("offtopic_ai_check"));
+  assert.equal(of("ON_TOPIC").confidence, null);
+  assert.ok(of().limitations.includes("no_offtopic_check"));
+});
+
 test("the local grader waits until the AI service reports ready", async () => {
   const token = "local-test-token-0123456789abcdef0123456789";
   const down = createLocalGrader("http://127.0.0.1:8001", token, (async () => { throw new TypeError("offline"); }) as typeof fetch);
@@ -128,7 +140,7 @@ test("the local grader waits until the AI service reports ready", async () => {
     (async () => Response.json({ status: "ready", model: "m1" })) as typeof fetch);
   assert.equal(await old.ready(), null);
   const up = createLocalGrader("http://127.0.0.1:8001", token,
-    (async () => Response.json({ status: "ready", model: "m1", translationModel: "m2", inputScreening: true })) as typeof fetch);
+    (async () => Response.json({ status: "ready", model: "m1", translationModel: "m2", inputScreening: true, topicCheck: true })) as typeof fetch);
   const meta = await up.ready();
   assert.deepEqual([meta?.model, meta?.translationModel], ["m1", "m2"]);
   assert.match(meta?.promptVersion ?? "", /^local-[0-9a-f]{12}$/);

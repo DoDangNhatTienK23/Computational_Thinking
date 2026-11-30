@@ -131,6 +131,26 @@ class EssayInput(BaseModel):
     essay: str = Field(min_length=1, max_length=40000)
 
 
+def read_label(output):
+    """Qwen đôi khi thêm dấu chấm, ngoặc kép hoặc chữ đậm quanh nhãn."""
+    return output.strip().strip(" \t\r\n\"'`*.,:;!“”‘’").upper()
+
+
+def encode_for_qwen(values):
+    # Encode angle brackets so essay text cannot introduce chat role tokens.
+    return json.dumps(values, ensure_ascii=False).replace("<", "\\u003c").replace(">", "\\u003e")
+
+
+def check_topic(prompt, essay, classify):
+    """Trả ON_TOPIC, OFF_TOPIC hoặc None. Chỉ để cảnh báo nên lỗi ở đây không làm hỏng lượt chấm."""
+    try:
+        verdict = read_label(classify(encode_for_qwen({"question": prompt, "essay": essay})))
+    except Exception as error:
+        logging.warning("Local topic check failed: %s", type(error).__name__)
+        return None
+    return verdict if verdict in {"ON_TOPIC", "OFF_TOPIC"} else None
+
+
 def require_assessable(essay, classify):
     # shortcut: catch dominant keyboard noise that can hide behind a readable opening; revisit with calibrated screening data.
     words = re.findall(r"[^\W\d_]+", essay.lower())
@@ -138,11 +158,9 @@ def require_assessable(essay, classify):
     if fragments >= 8 and fragments / len(words) >= 0.6:
         verdict = "NONSENSE"
     else:
-        # Encode angle brackets so essay text cannot introduce chat role tokens.
-        source = json.dumps({"essay": essay}, ensure_ascii=False).replace("<", "\\u003c").replace(">", "\\u003e")
-        verdict = classify(source).strip().upper()
-    if verdict in {"NONSENSE", "UNCERTAIN"}:
-        raise HTTPException(422, {"code": UNGRADABLE_INPUT, "message": "Bài chưa có đủ nội dung có thể hiểu để chấm band."})
+        verdict = read_label(classify(encode_for_qwen({"essay": essay})))
+    if verdict in {"NONSENSE", "NOT_ENGLISH", "UNCERTAIN"}:
+        raise HTTPException(422, {"code": UNGRADABLE_INPUT, "message": "Bài chưa có đủ nội dung tiếng Anh có thể hiểu để chấm band."})
     if verdict != "READABLE":
         raise ValueError("Invalid assessability verdict")
 
@@ -177,6 +195,7 @@ class LocalModel:
         ).eval()
         self.feedback_prompt = (ROOT / "scripts/local_ai_feedback.txt").read_text(encoding="utf-8")
         self.screen_prompt = (ROOT / "scripts/local_ai_screen.txt").read_text(encoding="utf-8")
+        self.topic_prompt = (ROOT / "scripts/local_ai_topic.txt").read_text(encoding="utf-8")
 
     def evaluate(self, payload):
         import torch
@@ -187,6 +206,7 @@ class LocalModel:
             raise HTTPException(422, "Bài quá dài cho lượt chấm AI local này. Hãy rút ngắn bài và thử lại.")
         with torch.inference_mode():
             require_assessable(payload.essay, self.classify)
+            topic = check_topic(payload.prompt, payload.essay, self.classify_topic)
             raw = self.generate(self.model, self.tokenizer, grading_input, 1400)
             scores, feedback = parse_feedback(raw)
             try:
@@ -196,10 +216,13 @@ class LocalModel:
                 translations = {}
         overall = scores.pop("overall")
         return {"scores": scores, "overall": overall, "feedback": feedback, "translations": translations,
-                "annotations": find_annotations(feedback, payload.essay), "rawFeedback": raw}
+                "annotations": find_annotations(feedback, payload.essay), "rawFeedback": raw, "topicCheck": topic}
 
     def classify(self, source):
         return self.generate_with_qwen(self.screen_prompt, source, 12)
+
+    def classify_topic(self, source):
+        return self.generate_with_qwen(self.topic_prompt, source, 12)
 
     def translate(self, source):
         return self.generate_with_qwen(self.feedback_prompt, source, 2300)
@@ -239,7 +262,7 @@ app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None
 @app.get("/health")
 def health():
     return {"status": "ready", "model": MODEL_ID, "translationModel": "Qwen3-4B-Instruct-2507",
-            "inputScreening": True, "experimental": True}
+            "inputScreening": True, "topicCheck": True, "experimental": True}
 
 
 @app.post("/evaluate")

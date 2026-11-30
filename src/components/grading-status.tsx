@@ -19,7 +19,7 @@ const failureTexts: Record<string, [string, string]> = {
   invalid_schema: ["AI trả kết quả không đúng định dạng nên không được lưu.", "The AI returned an invalid result, so nothing was saved."],
   no_evidence: ["Nhận xét của AI không trích đúng đoạn nào trong bài nên không được lưu.", "The AI feedback did not quote your essay correctly, so nothing was saved."],
   rejected: ["Dịch vụ chấm không nhận bài này, có thể do bài quá dài.", "The grading service rejected this essay; it may be too long."],
-  [UNGRADABLE_INPUT]: ["BandCraft chưa đọc được đủ nội dung có nghĩa để chấm. Hãy viết lại bằng các câu tiếng Anh rõ ý rồi nộp bài mới.", "BandCraft could not identify enough intelligible writing to grade. Rewrite it in clear English sentences and submit it again."],
+  [UNGRADABLE_INPUT]: ["BandCraft chưa đọc được đủ nội dung tiếng Anh có nghĩa để chấm. Hãy viết lại bằng các câu tiếng Anh rõ ý rồi nộp bài mới.", "BandCraft could not identify enough intelligible English writing to grade. Rewrite it in clear English sentences and submit it again."],
 };
 const otherFailure: [string, string] = ["Có lỗi khi chấm hoặc lưu kết quả.", "Something went wrong while grading or saving the result."];
 

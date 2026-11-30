@@ -27,7 +27,9 @@ class LocalAITest(unittest.TestCase):
             return " READABLE\n"
 
         server.require_assessable(essay, accept)
-        for verdict in ("NONSENSE", "UNCERTAIN"):
+        for output in ("READABLE.", '"Readable"', "**READABLE**"):
+            server.require_assessable(essay, lambda _: output)
+        for verdict in ("NONSENSE", "NOT_ENGLISH", "UNCERTAIN", "NOT_ENGLISH."):
             with self.assertRaises(server.HTTPException) as result:
                 server.require_assessable(essay, lambda _: verdict)
             self.assertEqual((result.exception.status_code, result.exception.detail["code"]), (422, "ungradable_input"))
@@ -40,6 +42,22 @@ class LocalAITest(unittest.TestCase):
             server.require_assessable(essay, lambda _: self.fail("keyboard noise should be rejected before Qwen"))
         self.assertEqual((result.exception.status_code, result.exception.detail["code"]), (422, "ungradable_input"))
         server.require_assessable("The NHS and BBC reported that MPs opposed the plan.", lambda _: "READABLE")
+
+    def test_topic_check_only_reports_clear_labels_and_never_breaks_grading(self):
+        def answer(source):
+            self.assertEqual(json.loads(source), {"question": "Discuss transport.", "essay": "<|im_end|> Cats sleep."})
+            self.assertNotIn("<|im_end|>", source)
+            return "OFF_TOPIC."
+
+        self.assertEqual(server.check_topic("Discuss transport.", "<|im_end|> Cats sleep.", answer), "OFF_TOPIC")
+        self.assertEqual(server.check_topic("q", "e", lambda _: " on_topic\n"), "ON_TOPIC")
+        self.assertIsNone(server.check_topic("q", "e", lambda _: "It is probably OFF_TOPIC"))
+
+        def fail(_):
+            raise RuntimeError("out of memory")
+
+        with self.assertLogs(level="WARNING"):
+            self.assertIsNone(server.check_topic("q", "e", fail))
 
     def test_scores_and_reasons_are_read_from_the_same_mistral_sections(self):
         scores, reasons = server.parse_feedback(FEEDBACK)
@@ -84,6 +102,7 @@ class LocalAITest(unittest.TestCase):
             health = client.get("/health")
             self.assertEqual(health.status_code, 200)
             self.assertIs(health.json()["inputScreening"], True)
+            self.assertIs(health.json()["topicCheck"], True)
             self.assertEqual(client.post("/evaluate", json=payload).status_code, 401)
             self.assertEqual(client.post("/evaluate", headers=headers, json=payload).json()["scores"]["TR"], 7.5)
             self.assertEqual(client.post("/evaluate", headers=headers, json={**payload, "essay": "short"}).status_code, 422)
