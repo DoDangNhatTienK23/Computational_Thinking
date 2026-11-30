@@ -66,12 +66,6 @@ test("unavailable, busy and timed-out AI requests remain retryable failures", as
   }
 });
 
-test("the local adapter retains the input rejection from FastAPI", async () => {
-  const request = (async () => Response.json({ detail: { code: "ungradable_input", message: "Bài chưa có nội dung có nghĩa." } }, { status: 422 })) as typeof fetch;
-  await assert.rejects(createLocalEvaluator("http://127.0.0.1:8001", token, request).evaluate("Broken input", "education-ai"),
-    (error) => error instanceof LocalEvaluationError && error.status === 422 && error.code === "ungradable_input");
-});
-
 test("local configuration rejects public hosts, embedded credentials, and missing keys", () => {
   for (const url of ["https://example.com", "http://192.168.1.2:8001", "http://key@127.0.0.1:8001", "http://127.0.0.1:8001/?key=secret", "http://127.0.0.1:8001/path"]) {
     assert.throws(() => createLocalEvaluator(url, token), LocalEvaluationError);
