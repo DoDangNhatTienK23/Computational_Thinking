@@ -54,14 +54,12 @@ export function toRecords(essay: string, evaluation: Evaluation) {
   })) : [];
 
   const short = countWords(essay) < 250;
-  const offTopic = evaluation.topicCheck === "OFF_TOPIC";
-  const topic: LimitationId = offTopic ? "off_topic_suspected" : evaluation.topicCheck ? "offtopic_ai_check" : "no_offtopic_check";
   const limitations: LimitationId[] = evaluation.provider === "basic-checks"
     ? ["basic_checks"]
-    : ["uncalibrated", topic, ...(graded.length ? [] : ["no_quotes" as const])];
+    : ["uncalibrated", "no_offtopic_check", ...(graded.length ? [] : ["no_quotes" as const])];
   if (short) limitations.push("short_essay");
   // Mô hình không tự báo độ tin cậy; chỉ hạ mức khi có lý do kiểm tra được.
-  const confidence = evaluation.provider === "local-mistral" && (short || !graded.length || offTopic) ? "low" as const : null;
+  const confidence = evaluation.provider === "local-mistral" && (short || !graded.length) ? "low" as const : null;
 
   return {
     overall: evaluation.overall,

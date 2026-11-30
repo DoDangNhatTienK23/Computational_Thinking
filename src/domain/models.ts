@@ -106,8 +106,6 @@ export const evaluationSchema = z.object({
   criterionFeedback: z.object({ TR: z.string(), CC: z.string(), LR: z.string(), GRA: z.string() }).optional(),
   rawFeedback: z.string().optional(),
   mistralFeedback: mistralFeedbackSchema.optional(),
-  /** Kết quả AI kiểm tra lạc đề, chỉ dùng lúc lưu báo cáo (lưu thành mã giới hạn). */
-  topicCheck: z.enum(["ON_TOPIC", "OFF_TOPIC"]).optional(),
 });
 export type Evaluation = z.infer<typeof evaluationSchema>;
 export const submissionSchema = z.object({
