@@ -15,8 +15,6 @@ const responseSchema = mistralFeedbackSchema.extend({
   overall: band,
   annotations: z.array(z.unknown()),
   rawFeedback: z.string().min(1),
-  // null hoặc thiếu: chưa kiểm tra được, vẫn chấm bình thường.
-  topicCheck: z.enum(["ON_TOPIC", "OFF_TOPIC"]).nullish().catch(null),
 });
 const skills = { TR: "argument", CC: "cohesion", LR: "precision", GRA: "sentence" } as const;
 
@@ -87,7 +85,6 @@ export function createLocalEvaluator(
         rawFeedback: result.rawFeedback,
         mistralFeedback: { feedback: result.feedback, translations: result.translations },
         findings,
-        ...(result.topicCheck ? { topicCheck: result.topicCheck } : {}),
       };
     },
   };

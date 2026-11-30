@@ -89,7 +89,6 @@ export function ExportView() {
                 {paragraphs(record.content).map((paragraph, i) => <p className="export-essay" key={i}>{paragraph}</p>)}
                 <h4>{t("Phản hồi", "Feedback")}</h4>
                 {!evaluation ? <p>{status(record)}</p> : <>
-                  {record.report?.limitations.includes("off_topic_suspected") && <p><strong>{t("AI nhận thấy bài có thể lạc đề; band có thể cao hơn thực tế.", "The AI found that the essay may be off topic; the band may be too high.")}</strong></p>}
                   <table className="export-scores">
                     <thead><tr><th>{t("Band chung", "Overall")}</th>{criterionIds.map((id) => <th key={id}>{id}</th>)}</tr></thead>
                     <tbody><tr><td>{evaluation.overall?.toFixed(1) ?? "—"}</td>{criterionIds.map((id) => <td key={id}>{evaluation.scores[id]?.toFixed(1) ?? "—"}</td>)}</tr></tbody>
