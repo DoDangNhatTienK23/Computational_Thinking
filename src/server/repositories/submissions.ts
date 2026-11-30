@@ -1,5 +1,5 @@
 // Lịch sử bài nộp, báo cáo, chấm lại, đánh giá nhận xét và xóa bài của học viên.
-import { MAX_RUNS_PER_SUBMISSION, UNGRADABLE_INPUT, type FeedbackRating, type RatingInput, type SubmissionRecord } from "../../domain/submissions";
+import { MAX_RUNS_PER_SUBMISSION, type FeedbackRating, type RatingInput, type SubmissionRecord } from "../../domain/submissions";
 import { toEvaluation, type FeedbackRow, type ScoreRow } from "../grading/records";
 import { queueRun } from "./assessment-queue";
 import { keepErrorReportTrace, writeAudit } from "./audit";
@@ -72,7 +72,7 @@ export async function loadSubmissions(db: Queryable, userId: string, onlyId?: st
       revisionOf: row.parent_submission_id,
       status,
       errorCode: status === "failed" ? row.error_code : null,
-      canRetry: status === "failed" && row.error_code !== UNGRADABLE_INPUT && row.runs < MAX_RUNS_PER_SUBMISSION,
+      canRetry: status === "failed" && row.runs < MAX_RUNS_PER_SUBMISSION,
       report: status === "succeeded" ? {
         evaluation: toEvaluation(row, scores.get(row.run_id) ?? [], feedback.get(row.run_id) ?? []),
         confidence: row.confidence,
@@ -97,7 +97,7 @@ export async function viewSubmission(db: Queryable, userId: string, submissionId
   return record;
 }
 
-export type ReassessResult = "queued" | "not_found" | "not_failed" | "limit" | typeof UNGRADABLE_INPUT;
+export type ReassessResult = "queued" | "not_found" | "not_failed" | "limit";
 
 /** Chấm lại bài có lượt chấm mới nhất bị lỗi. Gửi lặp lại không tạo thêm lượt. */
 export async function reassess(pool: Connectable, userId: string, submissionId: string): Promise<ReassessResult> {
@@ -106,12 +106,11 @@ export async function reassess(pool: Connectable, userId: string, submissionId: 
     const owned = await db.query("SELECT id FROM submissions WHERE id = $1 AND user_id = $2 FOR UPDATE", [submissionId, userId]);
     if (!owned.rows[0]) return "not_found";
     const { rows } = await db.query(
-      "SELECT status, error_code FROM assessment_runs WHERE submission_id = $1 ORDER BY created_at DESC, id",
+      "SELECT status FROM assessment_runs WHERE submission_id = $1 ORDER BY created_at DESC, id",
       [submissionId],
     );
     if (rows[0]?.status === "queued" || rows[0]?.status === "running") return "queued";
     if (rows.some((row) => row.status === "succeeded") || !rows.length) return "not_failed";
-    if (rows[0].error_code === UNGRADABLE_INPUT) return UNGRADABLE_INPUT;
     if (rows.length >= MAX_RUNS_PER_SUBMISSION) return "limit";
     return (await queueRun(db, submissionId)) ? "queued" : "not_failed";
   });

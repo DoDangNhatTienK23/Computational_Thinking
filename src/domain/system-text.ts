@@ -62,7 +62,6 @@ const exact: Record<string, string> = {
   "Bài nộp không hợp lệ hoặc quá dài.": "The submission is invalid or too long.",
   "Không tìm thấy bài viết.": "Essay not found.",
   "Chỉ chấm lại được bài bị lỗi khi chấm.": "Only essays whose assessment failed can be assessed again.",
-  "Hãy sửa nội dung rồi nộp thành bài mới để chấm band.": "Revise the content and submit a new essay to get a band score.",
   "Kỹ năng không tồn tại.": "That skill does not exist.",
   "Cần đánh giá hoặc báo lỗi.": "Rate the feedback or report an issue.",
   "Cần nhập lý do hoặc nội dung cần sửa.": "Enter a reason or what needs to change.",
