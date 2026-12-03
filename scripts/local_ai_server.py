@@ -169,7 +169,17 @@ class LocalModel:
             raise HTTPException(422, "Bài quá dài cho lượt chấm AI local này. Hãy rút ngắn bài và thử lại.")
         with torch.inference_mode():
             raw = self.generate(self.model, self.tokenizer, grading_input, 1400)
-            scores, feedback = parse_feedback(raw)
+            try:
+                scores, feedback = parse_feedback(raw)
+            except ValueError as error:
+                # Diagnostics only: structure and length, never the essay or the model's text.
+                used = len(self.tokenizer(raw).input_ids)
+                titles = re.findall(r"(?m)^## ([^\n]+):\s*$", raw)
+                logging.error(
+                    "Grading output rejected: reason=%s generated_tokens=%d limit_hit=%s essay_words=%d sections_found=%s",
+                    error, used, used >= 1390, len(payload.essay.split()), titles,
+                )
+                raise
             try:
                 translations = translate_sections(feedback, self.translate)
             except RuntimeError as error:
