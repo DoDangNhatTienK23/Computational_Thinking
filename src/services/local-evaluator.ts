@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { getPrompt } from "../data/prompts";
 import { criterionIds, mistralFeedbackSchema, paragraphs, type Finding } from "../domain/models";
+import { UNGRADABLE_INPUT } from "../domain/submissions";
 import type { Evaluator } from "./evaluator";
 
 const band = z.number().min(0).max(9).multipleOf(0.5);
@@ -18,7 +19,7 @@ const responseSchema = mistralFeedbackSchema.extend({
 const skills = { TR: "argument", CC: "cohesion", LR: "precision", GRA: "sentence" } as const;
 
 export class LocalEvaluationError extends Error {
-  constructor(message: string, readonly status = 503, readonly code?: "no_evidence") { super(message); }
+  constructor(message: string, readonly status = 503, readonly code?: "no_evidence" | typeof UNGRADABLE_INPUT) { super(message); }
 }
 
 export function createLocalEvaluator(
@@ -49,6 +50,9 @@ export function createLocalEvaluator(
       }
       if (!response.ok) {
         const body: unknown = await response.json().catch(() => null);
+        const rejection = z.object({ detail: z.object({ code: z.literal(UNGRADABLE_INPUT), message: z.string().max(500) }) }).safeParse(body);
+        if (response.status === 422 && rejection.success)
+          throw new LocalEvaluationError(rejection.data.detail.message, 422, UNGRADABLE_INPUT);
         const detail = z.object({ detail: z.string().max(500) }).safeParse(body);
         throw new LocalEvaluationError(detail.success ? detail.data.detail : "AI local chưa chấm được bài. Hãy kiểm tra dịch vụ và thử lại.", [413, 422, 502, 503].includes(response.status) ? response.status : 503);
       }
