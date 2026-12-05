@@ -25,8 +25,8 @@ export const basicGrader: Grader = {
   assess: (essay, prompt) => basicEvaluator.evaluate(essay, prompt.id),
 };
 
-const health = z.object({ status: z.literal("ready"), model: z.string(), translationModel: z.string().optional(), inputScreening: z.literal(true) });
-const promptFiles = ["scripts/local_ai_prompt.txt", "scripts/local_ai_feedback.txt", "scripts/local_ai_screen.txt"];
+const health = z.object({ status: z.literal("ready"), model: z.string(), translationModel: z.string().optional(), inputScreening: z.literal(true), topicCheck: z.literal(true) });
+const promptFiles = ["scripts/local_ai_prompt.txt", "scripts/local_ai_feedback.txt", "scripts/local_ai_screen.txt", "scripts/local_ai_topic.txt"];
 
 /** Mã phiên bản của các câu lệnh cho AI: đổi nội dung file thì mã đổi. */
 function promptVersion() {
@@ -85,6 +85,8 @@ function isClearlyUnassessable(essay: string): boolean {
     .replace(/\*/g, "")
     .match(/[\p{L}\p{N}]+/gu) ?? [];
   if (tokens.length >= 10 && tokens.every((token) => token === tokens[0])) return true;
+  // Bài thật 250 từ thường có trên 40% là từ khác nhau; dưới 20% là chép lặp.
+  if (tokens.length >= 50 && new Set(tokens).size / tokens.length < 0.2) return true;
   const codes = tokens.filter((token) => /\p{N}/u.test(token) && (token.match(/\p{L}/gu)?.length ?? 0) <= 4);
   return codes.length >= 5 && codes.length / tokens.length >= 0.75;
 }
