@@ -1,0 +1,68 @@
+/** Quy tắc Speaking dùng chung cho máy chủ và giao diện. */
+
+export const SPEAKING_PART2_PREP_SECONDS = 60;
+export const SPEAKING_PART2_MAX_SECONDS = 120;
+/** Cho thêm vài giây bù độ trễ ghi âm. */
+export const SPEAKING_UPLOAD_MAX_SECONDS = 130;
+export const SPEAKING_MIN_SECONDS = 5;
+/** Hàm serverless của Vercel giới hạn khoảng 4,5 MB mỗi yêu cầu (chưa kiểm tra bản hiện hành), nên chừa lề. */
+export const SPEAKING_MAX_BYTES = 4 * 1024 * 1024;
+export const SPEAKING_MAX_PER_HOUR = 10;
+export const SPEAKING_MAX_STORED = 50;
+/** Trình duyệt khác nhau ghi ra định dạng khác nhau; máy AI sẽ đổi về một chuẩn. */
+export const SPEAKING_MIMES = ["audio/webm", "audio/ogg", "audio/mp4", "audio/mpeg", "audio/wav", "audio/x-wav"] as const;
+
+export type SpeakingStatus = "queued" | "running" | "succeeded" | "failed";
+
+export interface SpeakingPrompt {
+  code: string;
+  part: 2;
+  topic: string;
+  title: string;
+  /** Câu mở đầu của cue card. */
+  text: string;
+  /** Các ý gợi ý thí sinh nên nói tới. */
+  points: string[];
+  source: string;
+}
+
+export interface SpeakingAttemptView {
+  id: string;
+  promptCode: string;
+  part: number;
+  status: SpeakingStatus;
+  audioSeconds: number;
+  transcript: string | null;
+  overallBand: number | null;
+  /** Kết quả chi tiết do dịch vụ AI trả về; giao diện tự kiểm tra từng trường trước khi dùng. */
+  result: unknown;
+  errorCode: string | null;
+  createdAt: string;
+}
+
+/** Bỏ phần tham số của kiểu tệp, ví dụ "audio/webm;codecs=opus" thành "audio/webm". */
+export function baseMime(value: string) {
+  return value.split(";")[0].trim().toLowerCase();
+}
+
+export type UploadProblem = "mime" | "size" | "empty" | "short" | "long" | "part";
+
+/** Kiểm tra thông tin bản ghi trước khi nhận; trả về lý do từ chối hoặc null. */
+export function uploadProblem(input: { mime: string; bytes: number; seconds: number; part: number }): UploadProblem | null {
+  if (!(SPEAKING_MIMES as readonly string[]).includes(baseMime(input.mime))) return "mime";
+  if (input.bytes <= 0) return "empty";
+  if (input.bytes > SPEAKING_MAX_BYTES) return "size";
+  if (input.part !== 2) return "part";
+  if (!Number.isFinite(input.seconds) || input.seconds < SPEAKING_MIN_SECONDS) return "short";
+  if (input.seconds > SPEAKING_UPLOAD_MAX_SECONDS) return "long";
+  return null;
+}
+
+export const uploadMessages: Record<UploadProblem, string> = {
+  mime: "Định dạng âm thanh chưa được hỗ trợ.",
+  size: "Bản ghi quá nặng. Hãy ghi ngắn hơn.",
+  empty: "Bản ghi trống.",
+  short: "Bản ghi quá ngắn. Hãy nói ít nhất vài giây.",
+  long: "Bản ghi quá dài. Part 2 tối đa 2 phút.",
+  part: "Hiện chỉ hỗ trợ Part 2.",
+};

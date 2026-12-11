@@ -46,6 +46,8 @@ Không commit `.env.local` và không gửi các giá trị này qua chat hay t�
 
 Cấu trúc ở `database/schema.sql`, dữ liệu ban đầu ở `database/seed.sql`. Với database mới, chạy lần lượt hai file đó (SQL Editor của Supabase, hoặc `psql -f`).
 
+Phần thêm sau (Speaking) nằm ở `database/migrations/`. Chạy các file đó theo số thứ tự **sau** `schema.sql` và `seed.sql`. Mỗi file chỉ thêm bảng và chạy lại nhiều lần vẫn an toàn. Với database đang dùng, chạy trên database thử trước.
+
 > `database/reset.sql` xóa toàn bộ bảng và dữ liệu. Không chạy trên database đang dùng.
 
 Database trên máy (tùy chọn, cần Docker): đặt `POSTGRES_PASSWORD` trong `.env.local`, dùng cùng mật khẩu trong `DATABASE_URL` (`postgresql://bandcraft:<mật khẩu>@127.0.0.1:15432/bandcraft`), rồi chạy `npm run db:up`. Dừng bằng `docker compose down`; thêm `-v` sẽ xóa cả dữ liệu.

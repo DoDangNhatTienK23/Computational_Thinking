@@ -25,6 +25,7 @@ import { ThemeToggle } from "./theme-toggle";
 const nav = [
   { href: "/", label: "Tổng quan", en: "Overview" },
   { href: "/workspace", label: "Phòng viết", en: "Writing room" },
+  { href: "/speaking", label: "Phòng nói", en: "Speaking room" },
   { href: "/reports", label: "Phản hồi", en: "Feedback" },
   { href: "/library", label: "Thư viện đề", en: "Prompt library" },
   { href: "/plan", label: "Lộ trình", en: "Learning plan" },
