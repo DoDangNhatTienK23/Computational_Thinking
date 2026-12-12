@@ -44,6 +44,16 @@ export async function loadAccount(db: Queryable, userId: string): Promise<Accoun
   };
 }
 
+/** Đề Writing mà người học đã lưu. */
+export async function loadBookmarks(db: Queryable, userId: string): Promise<string[]> {
+  const { rows } = await db.query(
+    `SELECT p.code FROM prompt_bookmarks b JOIN prompts p ON p.id = b.prompt_id
+      WHERE b.user_id = $1 GROUP BY p.code ORDER BY min(b.created_at), p.code`,
+    [userId],
+  );
+  return rows.map((item) => item.code);
+}
+
 export async function saveProfile(db: Queryable, userId: string, profile: Profile): Promise<boolean> {
   const result = await db.query(
     `UPDATE users SET display_name = $2, target_band = $3, exam_date = NULLIF($4, '')::date,

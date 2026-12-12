@@ -31,7 +31,7 @@ export function PracticeSession() {
   return <PracticeList />;
 }
 
-function Message({ title, description, href = "/practice", label }: { title: string; description: string; href?: string; label: string }) {
+function Message({ title, description, href = "/writing/practice", label }: { title: string; description: string; href?: string; label: string }) {
   return (
     <div className="container page-body">
       <div className="panel"><EmptyState title={title} description={description} href={href} label={label} /></div>
@@ -50,7 +50,7 @@ function OpenPage({ input }: { input: OpenAttemptInput }) {
   useEffect(() => {
     setError("");
     openPractice(wanted.current).then(
-      (attempt) => router.replace(`/practice?attempt=${attempt.id}`),
+      (attempt) => router.replace(`/writing/practice?attempt=${attempt.id}`),
       (problem) => setError(problem instanceof PracticeApiError ? problem.message : t("Không kết nối được máy chủ.", "Could not reach the server.")),
     );
     // Chỉ chạy khi vào trang hoặc khi bấm thử lại.
@@ -63,7 +63,7 @@ function OpenPage({ input }: { input: OpenAttemptInput }) {
         <p className="inline-warning" role="alert">{error}</p>
         <div className="flex gap-3 mt-4">
           <Button onClick={() => setRetry((value) => value + 1)}>{t("Thử lại", "Retry")}</Button>
-          <Link className="btn btn-secondary" href="/practice">{t("Xem các bài luyện", "View your practice")}</Link>
+          <Link className="btn btn-secondary" href="/writing/practice">{t("Xem các bài luyện", "View your practice")}</Link>
         </div>
       </div>
     </div>
@@ -170,7 +170,7 @@ function Workspace({ attempt }: { attempt: Attempt }) {
     setError("");
     try {
       const next = await openPractice({ attemptId: attempt.id });
-      router.push(`/practice?attempt=${next.id}`);
+      router.push(`/writing/practice?attempt=${next.id}`);
     } catch (problem) {
       setError(problemText(problem));
       setBusy(false);
@@ -193,7 +193,7 @@ function Workspace({ attempt }: { attempt: Attempt }) {
 
   return (
     <div className="container page-body practice-page">
-      <Link href={feedback ? `/reports/${feedback.submissionId}` : "/plan"} className="back-link">
+      <Link href={feedback ? `/writing/history/${feedback.submissionId}` : "/plan"} className="back-link">
         <ArrowLeft size={15} /> {feedback ? t("Trở lại dẫn chứng trong bài", "Back to the essay evidence") : t("Về lộ trình", "Back to your plan")}
       </Link>
       <div className="practice-intro">
@@ -224,10 +224,10 @@ function Workspace({ attempt }: { attempt: Attempt }) {
             </div>
           </div>}
           <div className="flex flex-wrap justify-center gap-3 mt-6">
-            {submission && <Link href={`/workspace?prompt=${submission.promptId}&revision=${submission.id}`} className="btn btn-primary">
+            {submission && <Link href={`/writing/write?prompt=${submission.promptId}&revision=${submission.id}`} className="btn btn-primary">
               <PenLine size={16} /> {t("Áp dụng để tự sửa bài", "Apply it in your revision")}
             </Link>}
-            <Link href="/library" className="btn btn-secondary">{t("Thử với một đề mới", "Try a new prompt")} <ArrowRight size={16} /></Link>
+            <Link href="/writing/prompts" className="btn btn-secondary">{t("Thử với một đề mới", "Try a new prompt")} <ArrowRight size={16} /></Link>
             <Link href="/plan" className="btn btn-secondary">{t("Về lộ trình học", "Back to the learning plan")}</Link>
             {attempt.content && <Button variant="ghost" disabled={busy} onClick={again}>{t("Luyện lại", "Practise again")}</Button>}
           </div>
@@ -270,7 +270,7 @@ function Workspace({ attempt }: { attempt: Attempt }) {
         <p>{replacement?.title}</p>
         <div className="flex justify-end gap-3 mt-6">
           <Button variant="secondary" onClick={() => router.push("/plan")}>{t("Để sau", "Not now")}</Button>
-          <Button onClick={() => router.push(`/practice?attempt=${replacement!.id}`)}>{t("Làm bài này", "Try this one")}</Button>
+          <Button onClick={() => router.push(`/writing/practice?attempt=${replacement!.id}`)}>{t("Làm bài này", "Try this one")}</Button>
         </div>
       </Modal>
     </div>
@@ -294,7 +294,7 @@ function SamplePage({ findingId }: { findingId: string }) {
     return <Message title={t("Bài luyện này tạm thời chưa có", "This exercise is not available right now")} description={t("Ngân hàng bài luyện chưa có bài đang mở cho kỹ năng và mức này.", "There is no published exercise for this skill and level yet.")} label={t("Xem các bài luyện", "View your practice")} />;
   return (
     <div className="container page-body practice-page">
-      <Link href={`/reports/${submission.id}`} className="back-link"><ArrowLeft size={15} /> {t("Về báo cáo mẫu", "Back to the sample report")}</Link>
+      <Link href={`/writing/history/${submission.id}`} className="back-link"><ArrowLeft size={15} /> {t("Về báo cáo mẫu", "Back to the sample report")}</Link>
       <div className="practice-intro">
         <div className="flex justify-center gap-2"><Badge tone="amber">{t("Xem thử · Không lưu", "Preview · Not saved")}</Badge><Badge>{t(`Mức ${levels[level].name}`, `${levels[level].nameEn} level`)}</Badge></div>
         <h1>{exercise.title}</h1>
@@ -326,7 +326,7 @@ function PracticeList() {
     skipped: t("Bỏ qua", "Skipped"), done: t("Đã làm", "Done"),
   };
   if (!attempts.length)
-    return <Message title={t("Chưa có bài luyện", "No practice yet")} description={t("Bài luyện được đề xuất sau khi bài viết của bạn được chấm. Bạn cũng có thể mở một báo cáo và chọn “Luyện điểm này”.", "Exercises are suggested after your essay is graded. You can also open a report and choose Practise this point.")} href="/reports" label={t("Mở báo cáo phản hồi", "Open a feedback report")} />;
+    return <Message title={t("Chưa có bài luyện", "No practice yet")} description={t("Bài luyện được đề xuất sau khi bài viết của bạn được chấm. Bạn cũng có thể mở một báo cáo và chọn “Luyện điểm này”.", "Exercises are suggested after your essay is graded. You can also open a report and choose Practise this point.")} href="/writing/history" label={t("Mở báo cáo phản hồi", "Open a feedback report")} />;
   const group = (title: string, list: Attempt[]) => list.length > 0 && (
     <section className="panel p-6 mb-5">
       <h2>{title}</h2>
@@ -335,7 +335,7 @@ function PracticeList() {
           <span><strong>{attempt.title}</strong><span className="muted text-sm block">{t(criteria[attempt.criterion].short, criteria[attempt.criterion].name)}{attempt.feedback ? ` · ${systemText(attempt.feedback.title, language)}` : ""}</span></span>
           <span className="flex items-center gap-3">
             <Badge tone={attempt.status === "done" ? "green" : "neutral"}>{labels[attempt.status]}</Badge>
-            <Link className="text-link" href={`/practice?attempt=${attempt.id}`}>{attempt.status === "done" ? t("Xem lại", "Review") : t("Làm bài", "Practise")} <ArrowRight size={14} /></Link>
+            <Link className="text-link" href={`/writing/practice?attempt=${attempt.id}`}>{attempt.status === "done" ? t("Xem lại", "Review") : t("Làm bài", "Practise")} <ArrowRight size={14} /></Link>
           </span>
         </div>
       ))}

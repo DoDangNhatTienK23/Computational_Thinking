@@ -72,7 +72,7 @@ export default function Library() {
               {t("Thử nhìn một vấn đề từ hai phía, rồi xây dựng lập trường của riêng bạn.", "Explore both sides of an issue, then build your own position.")}
             </p>
             <Link
-              href="/workspace?prompt=education-ai"
+              href="/writing/write?prompt=education-ai"
               className="btn btn-primary"
             >
               {t("Viết về chủ đề này", "Write about this topic")} <ArrowRight size={16} />
@@ -163,7 +163,7 @@ export default function Library() {
             try {
               // Máy chủ chọn theo trọng số, tránh đề gặp gần đây và ghi lịch sử.
               const picked = await requestRandomPrompt(filtered.map((p) => p.id));
-              window.location.assign(`/workspace?prompt=${picked.code}${picked.repeated ? "&repeated=1" : ""}`);
+              window.location.assign(`/writing/write?prompt=${picked.code}${picked.repeated ? "&repeated=1" : ""}`);
             } catch (error) {
               setPickError(error instanceof WritingApiError ? error.message : t("Chưa chọn được đề. Hãy kiểm tra kết nối và thử lại.", "Could not pick a prompt. Check your connection and try again."));
               setPicking(false);
@@ -210,7 +210,7 @@ export default function Library() {
                   <Clock3 size={13} /> {p.minutes} {t("phút", "minutes")}
                   {p.difficulty ? ` · ${difficultyNames[p.difficulty]}` : ""}
                 </span>
-                <Link href={`/workspace?prompt=${p.id}`} className="text-link">
+                <Link href={`/writing/write?prompt=${p.id}`} className="text-link">
                   {t("Bắt đầu viết", "Start writing")} <ArrowUpRight size={16} />
                 </Link>
               </div>

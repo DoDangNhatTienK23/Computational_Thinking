@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { Download, Check, AlertCircle, HardDrive } from "lucide-react";
-import { useLearning } from "./learning-provider";
+import { useProfile } from "./profile-provider";
 import { useLocale } from "./locale";
 import { PasswordSection } from "./password-section";
 import { Modal, Button, Badge } from "./ui";
@@ -19,7 +19,7 @@ export function SettingsDialog({ open, onClose, account, googleEnabled, googleNo
   googleEnabled: boolean;
   googleNotice?: string;
 }) {
-  const { profile: current, saveProfile } = useLearning();
+  const { profile: current, saveProfile } = useProfile();
   const { t } = useLocale();
   const [message, setMessage] = useState("");
   const [savingProfile, setSavingProfile] = useState(false);

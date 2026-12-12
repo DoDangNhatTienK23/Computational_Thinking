@@ -48,7 +48,7 @@ export function Workspace() {
     setSubmitted(true);
     setSession(null);
     void loadRecord(submission.id).catch(() => { /* Trang chờ chấm sẽ tải lại. */ });
-    router.replace(`/workspace/grading?id=${submission.id}`);
+    router.replace(`/writing/grading?id=${submission.id}`);
   }, [userId, setSession, loadRecord, router]);
 
   // Đọc phiên từ máy chủ mỗi lần mở phòng viết; gửi lại bài đang nộp dở nếu có.
@@ -114,7 +114,7 @@ export function Workspace() {
       setSession(created);
       setPending(null);
       setRestoreOpen(false);
-      router.replace("/workspace");
+      router.replace("/writing/write");
     } catch (problem) {
       // Có phiên mở từ thiết bị khác: hiện phiên đó để học viên chọn lại.
       if (problem instanceof WritingApiError && problem.session) setSession(problem.session);
@@ -129,7 +129,7 @@ export function Workspace() {
     setError("");
     try {
       const picked = await requestRandomPrompt(prompts.map((p) => p.id).filter((id) => id !== pending.promptId));
-      router.replace(`/workspace?prompt=${picked.code}${picked.repeated ? "&repeated=1" : ""}`);
+      router.replace(`/writing/write?prompt=${picked.code}${picked.repeated ? "&repeated=1" : ""}`);
     } catch (problem) {
       setError(problem instanceof WritingApiError ? problem.message : offlineMessage);
     } finally {
@@ -145,7 +145,7 @@ export function Workspace() {
       draftBackup(userId, session.id).clear();
       setSession(null);
       setRestoreOpen(false);
-      router.push("/library");
+      router.push("/writing/prompts");
     } catch (problem) {
       setError(problem instanceof WritingApiError ? problem.message : offlineMessage);
     } finally {
@@ -154,7 +154,7 @@ export function Workspace() {
   }
   const left = useCallback(() => {
     setSession(null);
-    router.push("/library");
+    router.push("/writing/prompts");
   }, [setSession, router]);
   const replaced = useCallback((latest: SessionView | null) => {
     setSession(latest);
@@ -195,7 +195,7 @@ export function Workspace() {
                 ? t("Đề này không có trong thư viện", "This prompt is not in the library")
                 : t("Một trang giấy mới đang chờ bạn", "A blank page is waiting for you")}
               description={t("Chọn một đề trong thư viện để mở phòng viết. Bản nháp được tự lưu vào tài khoản của bạn.", "Choose a prompt to open the writing room. Drafts are saved to your account automatically.")}
-              href="/library"
+              href="/writing/prompts"
               label={t("Khám phá thư viện đề", "Browse the prompt library")}
             />
           </div>
@@ -216,7 +216,7 @@ export function Workspace() {
         open={!!pending}
         onClose={() => {
           setPending(null);
-          router.replace(session ? "/workspace" : "/library");
+          router.replace(session ? "/writing/write" : "/writing/prompts");
         }}
         title={pending?.revisionOf ? t("Tự viết lại, theo cách của bạn", "Revise in your own words") : t("Sẵn sàng cho một bài viết mới?", "Ready for a new essay?")}
       >
@@ -228,7 +228,7 @@ export function Workspace() {
                 `Bạn đang có một bài viết dở (${prompt?.title ?? session.promptCode}, ${openWords} từ). Bắt đầu bài mới sẽ bỏ phiên đó; bản nháp vẫn được lưu nhưng không mở lại được.`,
                 `You have an unfinished essay (${prompt?.title ?? session.promptCode}, ${openWords} words). Starting a new one abandons it; the draft is kept but cannot be reopened.`,
               )}</p>
-              <Button variant="secondary" className="mt-3" onClick={() => { setPending(null); router.replace("/workspace"); }}>{t("Tiếp tục bài đang viết", "Continue the current essay")}</Button>
+              <Button variant="secondary" className="mt-3" onClick={() => { setPending(null); router.replace("/writing/write"); }}>{t("Tiếp tục bài đang viết", "Continue the current essay")}</Button>
             </div>
           </div>
         )}

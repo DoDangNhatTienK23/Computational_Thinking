@@ -1,35 +1,24 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
-import { Mic, Square } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { Mic, Shuffle, Square } from "lucide-react";
 import { useLocale } from "./locale";
 import { Badge, Button } from "./ui";
-import { formatDate, formatTime } from "@/domain/models";
+import { formatTime } from "@/domain/models";
 import {
-  SPEAKING_PART2_MAX_SECONDS, SPEAKING_PART2_PREP_SECONDS,
+  SPEAKING_PART2_MAX_SECONDS, SPEAKING_PART2_PREP_SECONDS, suggestPromptCode,
   type SpeakingAttemptView, type SpeakingPrompt,
 } from "@/domain/speaking";
+import { fetchSpeakingAttempts, sendSpeakingAttempt } from "@/services/speaking-api";
 
 type Phase = "pick" | "prepare" | "recording" | "review";
 const MIME_CHOICES = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg;codecs=opus"];
-const POLL_MS = 4000;
-
-async function call(url: string, init?: RequestInit) {
-  const response = await fetch(url, init);
-  const body = await response.json().catch(() => null);
-  if (!response.ok) throw new Error(body?.error?.message ?? "Request failed");
-  return body;
-}
-
-/** Điểm từng tiêu chí nếu dịch vụ AI trả về; giao diện chỉ dùng trường nào hợp lệ. */
-function criterionScores(result: unknown) {
-  const scores = (result as { scores?: Record<string, unknown> } | null)?.scores;
-  if (!scores || typeof scores !== "object") return [];
-  return ["FC", "LR", "GRA", "PR"].flatMap((id) => (typeof scores[id] === "number" ? [[id, scores[id] as number] as const] : []));
-}
 
 export function SpeakingRoom({ prompts }: { prompts: SpeakingPrompt[] }) {
-  const { language, t } = useLocale();
+  const { t } = useLocale();
+  const router = useRouter();
   const [prompt, setPrompt] = useState<SpeakingPrompt>(prompts[0]);
   const [phase, setPhase] = useState<Phase>("pick");
   const [consent, setConsent] = useState(false);
@@ -38,7 +27,6 @@ export function SpeakingRoom({ prompts }: { prompts: SpeakingPrompt[] }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [attempts, setAttempts] = useState<SpeakingAttemptView[]>([]);
-  const [loaded, setLoaded] = useState(false);
 
   const stream = useRef<MediaStream | null>(null);
   const recorder = useRef<MediaRecorder | null>(null);
@@ -46,21 +34,25 @@ export function SpeakingRoom({ prompts }: { prompts: SpeakingPrompt[] }) {
   const tick = useRef<ReturnType<typeof setInterval> | null>(null);
   const startedAt = useRef(0);
 
-  const loadAttempts = useCallback(async () => {
-    try {
-      setAttempts((await call("/api/speaking")).attempts);
-    } catch { /* Giữ danh sách cũ; lần hỏi sau sẽ thử lại. */ }
-    setLoaded(true);
-  }, []);
-  useEffect(() => { void loadAttempts(); }, [loadAttempts]);
-
-  // Hỏi lại định kỳ khi còn bản ghi đang chờ hoặc đang chấm.
-  const pending = attempts.some((item) => item.status === "queued" || item.status === "running");
+  // Lịch sử chỉ để gợi ý đề chưa làm; lỗi mạng thì bỏ qua, vẫn chọn đề thủ công được.
   useEffect(() => {
-    if (!pending) return;
-    const timer = setInterval(() => void loadAttempts(), POLL_MS);
-    return () => clearInterval(timer);
-  }, [pending, loadAttempts]);
+    let live = true;
+    fetchSpeakingAttempts().then((list) => {
+      if (!live) return;
+      setAttempts(list);
+      const suggested = suggestPromptCode(prompts.map((item) => item.code), list);
+      const found = prompts.find((item) => item.code === suggested);
+      if (found) setPrompt(found);
+    }).catch(() => {});
+    return () => { live = false; };
+  }, [prompts]);
+  const done = new Set(attempts.filter((item) => item.status !== "failed").map((item) => item.promptCode));
+  const suggested = suggestPromptCode(prompts.map((item) => item.code), attempts);
+  function randomPrompt(onlyNew: boolean) {
+    const pool = prompts.filter((item) => item.code !== prompt.code && (!onlyNew || !done.has(item.code)));
+    const choices = pool.length ? pool : prompts;
+    setPrompt(choices[Math.floor(Math.random() * choices.length)]);
+  }
 
   const stopTimer = () => { if (tick.current) clearInterval(tick.current); tick.current = null; };
   const releaseMic = () => { stream.current?.getTracks().forEach((track) => track.stop()); stream.current = null; };
@@ -143,10 +135,9 @@ export function SpeakingRoom({ prompts }: { prompts: SpeakingPrompt[] }) {
     form.set("seconds", String(clip.seconds));
     form.set("idempotencyKey", clip.key);
     try {
-      await call("/api/speaking", { method: "POST", body: form });
+      await sendSpeakingAttempt(form);
       setClip(null);
-      setPhase("pick");
-      await loadAttempts();
+      router.push("/speaking/history");
     } catch (problem) {
       setError(problem instanceof Error && problem.name !== "TypeError"
         ? problem.message : t("Không kết nối được máy chủ. Hãy thử lại.", "Could not reach the server. Please try again."));
@@ -154,22 +145,6 @@ export function SpeakingRoom({ prompts }: { prompts: SpeakingPrompt[] }) {
       setBusy(false);
     }
   }
-
-  async function remove(id: string) {
-    setBusy(true);
-    try {
-      await call(`/api/speaking/${id}`, { method: "DELETE" });
-      setAttempts((current) => current.filter((item) => item.id !== id));
-    } catch (problem) {
-      setError(problem instanceof Error ? problem.message : "");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  const title = (code: string) => prompts.find((item) => item.code === code)?.title ?? code;
-  const statusLabel = (status: SpeakingAttemptView["status"]): [string, string] =>
-    status === "succeeded" ? ["Đã chấm", "Graded"] : status === "failed" ? ["Chấm lỗi", "Failed"] : status === "running" ? ["Đang chấm", "Grading"] : ["Chờ chấm", "Queued"];
 
   return (
     <div className="container page-body">
@@ -184,8 +159,15 @@ export function SpeakingRoom({ prompts }: { prompts: SpeakingPrompt[] }) {
           <h2>{t("Chọn đề", "Choose a topic")}</h2>
           <div className="flex flex-wrap gap-3 mt-4">
             {prompts.map((item) => (
-              <Button key={item.code} variant={item.code === prompt.code ? "primary" : "secondary"} onClick={() => setPrompt(item)}>{item.title}</Button>
+              <Button key={item.code} variant={item.code === prompt.code ? "primary" : "secondary"} onClick={() => setPrompt(item)}>
+                {item.title}{done.has(item.code) ? " ✓" : ""}
+              </Button>
             ))}
+          </div>
+          <div className="flex flex-wrap gap-3 mt-3 items-center">
+            <Button variant="ghost" onClick={() => randomPrompt(false)}><Shuffle size={15} className="inline mr-2" aria-hidden="true" />{t("Đề ngẫu nhiên", "Random prompt")}</Button>
+            <Button variant="ghost" onClick={() => randomPrompt(true)}>{t("Đề chưa làm", "Not done yet")}</Button>
+            {suggested === prompt.code && <Badge tone="green">{done.has(prompt.code) ? t("Gợi ý: lâu rồi bạn chưa làm đề này", "Suggested: you have not done this one for a while") : t("Gợi ý cho bạn: đề chưa làm", "Suggested for you: not done yet")}</Badge>}
           </div>
           <PromptCard prompt={prompt} />
           <label className="flex items-start gap-3 mt-5">
@@ -239,32 +221,7 @@ export function SpeakingRoom({ prompts }: { prompts: SpeakingPrompt[] }) {
 
       {error && <p className="inline-warning mt-4" role="alert">{error}</p>}
 
-      <section className="panel p-6 mt-6">
-        <h2>{t("Bản ghi của bạn", "Your recordings")}</h2>
-        {!loaded && <p className="muted mt-3">{t("Đang tải…", "Loading…")}</p>}
-        {loaded && !attempts.length && <p className="muted mt-3">{t("Chưa có bản ghi nào.", "No recordings yet.")}</p>}
-        {attempts.map((item) => (
-          <article key={item.id} className="mt-5 border-t pt-4">
-            <div className="flex items-center justify-between flex-wrap gap-3">
-              <span>{title(item.promptCode)} · {formatDate(item.createdAt, language)} · {formatTime(Math.round(item.audioSeconds))}</span>
-              <Badge tone={item.status === "succeeded" ? "green" : "amber"}>{t(...statusLabel(item.status))}</Badge>
-            </div>
-            <audio controls preload="none" src={`/api/speaking/${item.id}/audio`} className="mt-3" />
-            {item.status === "failed" && <p className="inline-warning mt-3" role="alert">{t("Chưa chấm được bản ghi này.", "This recording could not be graded.")}</p>}
-            {item.transcript && (
-              <details className="mt-3" open={item.status === "succeeded"}>
-                <summary>{t("Bản chép lời", "Transcript")}</summary>
-                <p className="essay-font whitespace-pre-wrap mt-2" lang="en">{item.transcript}</p>
-              </details>
-            )}
-            {item.overallBand !== null && (
-              <p className="mt-3"><strong>{t("Band ước lượng", "Estimated band")}: {item.overallBand.toFixed(1)}</strong>
-                {criterionScores(item.result).map(([id, band]) => <span key={id} className="ml-3">{id} {band.toFixed(1)}</span>)}</p>
-            )}
-            <Button variant="ghost" className="mt-3" disabled={busy} onClick={() => void remove(item.id)}>{t("Xóa bản ghi", "Delete recording")}</Button>
-          </article>
-        ))}
-      </section>
+      <p className="mt-6"><Link className="text-link" href="/speaking/history">{t("Xem các bản ghi và phản hồi của bạn", "See your recordings and feedback")}</Link></p>
     </div>
   );
 }

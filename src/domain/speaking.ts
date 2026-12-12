@@ -66,3 +66,20 @@ export const uploadMessages: Record<UploadProblem, string> = {
   long: "Bản ghi quá dài. Part 2 tối đa 2 phút.",
   part: "Hiện chỉ hỗ trợ Part 2.",
 };
+
+/**
+ * Đề nên làm tiếp: đề chưa làm lần nào; hết đề mới thì đề làm cách đây lâu nhất.
+ * Bản ghi lỗi không tính là đã làm, vì người học chưa nhận được phản hồi.
+ */
+export function suggestPromptCode(codes: string[], attempts: { promptCode: string; createdAt: string; status: SpeakingStatus }[]): string | null {
+  if (!codes.length) return null;
+  const last = new Map<string, string>();
+  for (const attempt of attempts) {
+    if (attempt.status === "failed") continue;
+    const seen = last.get(attempt.promptCode);
+    if (!seen || attempt.createdAt > seen) last.set(attempt.promptCode, attempt.createdAt);
+  }
+  const fresh = codes.find((code) => !last.has(code));
+  if (fresh) return fresh;
+  return [...codes].sort((a, b) => (last.get(a) ?? "").localeCompare(last.get(b) ?? ""))[0];
+}

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
-import { ArrowRight, Feather, Library, MessageSquareText, PenLine, Route } from "lucide-react";
+import { ArrowRight, Feather, MessageSquareText, Mic, PenLine, Route } from "lucide-react";
 import { isActive } from "@/auth/roles";
 import { getSession } from "@/auth/server";
 import { GuestLanguage, LanguageSwitch } from "@/components/guest-language";
@@ -13,9 +13,9 @@ export async function generateMetadata() {
 }
 
 const features = [
-  { icon: Library, next: "/library", title: ["Thư viện đề", "Prompt library"], text: ["Chọn đề Writing Task 2 theo chủ đề, dạng câu hỏi và độ khó.", "Choose Writing Task 2 prompts by topic, question type and difficulty."] },
-  { icon: PenLine, next: "/workspace", title: ["Phòng viết", "Writing room"], text: ["Tự luyện hoặc thi thử có đồng hồ. Bản nháp tự lưu vào tài khoản.", "Practise or take a timed mock exam. Drafts are saved to your account."] },
-  { icon: MessageSquareText, next: "/reports", title: ["Phản hồi", "Feedback"], text: ["Đọc nhận xét theo bốn tiêu chí, gắn với đúng đoạn trong bài của bạn.", "Read comments on the four criteria, tied to the exact lines in your essay."] },
+  { icon: PenLine, next: "/writing", title: ["Phòng viết", "Writing room"], text: ["Chọn đề Task 2, tự luyện hoặc thi thử có đồng hồ. Bản nháp tự lưu vào tài khoản.", "Pick a Task 2 prompt, practise or take a timed mock exam. Drafts are saved to your account."] },
+  { icon: Mic, next: "/speaking", title: ["Phòng nói", "Speaking room"], text: ["Nhận đề Part 2, chuẩn bị một phút rồi ghi âm câu trả lời để được chấm (bản thử nghiệm).", "Get a Part 2 prompt, prepare for a minute, then record your answer for grading (experimental)."] },
+  { icon: MessageSquareText, next: "/writing/history", title: ["Phản hồi", "Feedback"], text: ["Đọc nhận xét theo tiêu chí của từng kỹ năng, gắn với đúng đoạn trong bài của bạn.", "Read comments on each skill's criteria, tied to the exact lines in your work."] },
   { icon: Route, next: "/plan", title: ["Lộ trình", "Learning plan"], text: ["Luyện điểm còn yếu theo kế hoạch tuần và theo dõi tiến bộ.", "Work on weak points with a weekly plan and follow your progress."] },
 ];
 const signIn = (next: string) => `/sign-in?next=${encodeURIComponent(next)}`;

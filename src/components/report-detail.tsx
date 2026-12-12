@@ -123,7 +123,7 @@ export function ReportDetail({ id }: { id: string }) {
           <EmptyState
             title={t("Không tìm thấy bài viết", "Essay not found")}
             description={t("Bài có thể đã bị xóa hoặc không thuộc tài khoản này.", "The essay may have been deleted or does not belong to this account.")}
-            href="/reports"
+            href="/writing/history"
             label={t("Về danh sách bài viết", "Back to essay history")}
           />
         </div>
@@ -149,7 +149,7 @@ export function ReportDetail({ id }: { id: string }) {
       (a) => a.status === "done" && a.feedback?.id === selected.id,
     );
   const suggested = attempts.filter((a) => a.feedback?.submissionId === id && a.status !== "skipped" && a.content);
-  const practiceHref = (findingKey: string) => sample ? `/practice?sample=${findingKey}` : `/practice?feedback=${findingKey}`;
+  const practiceHref = (findingKey: string) => sample ? `/writing/practice?sample=${findingKey}` : `/writing/practice?feedback=${findingKey}`;
   const ratings = record?.report?.ratings ?? {};
   /** Báo cáo thật lưu đánh giá trên máy chủ. */
   function ratingOf(findingKey: string) {
@@ -184,7 +184,7 @@ export function ReportDetail({ id }: { id: string }) {
     setDeleteError("");
     try {
       await remove(id);
-      router.push("/reports");
+      router.push("/writing/history");
     } catch {
       setDeleteError(t("Chưa xóa được bài. Hãy kiểm tra kết nối và thử lại.", "The essay was not deleted. Check your connection and try again."));
       setBusy(false);
@@ -225,7 +225,7 @@ export function ReportDetail({ id }: { id: string }) {
   }
   return (
     <div className="container page-body report-detail">
-      <Link href="/reports" className="back-link">
+      <Link href="/writing/history" className="back-link">
         <ArrowLeft size={15} /> {t("Tất cả bài viết", "All essays")}
       </Link>
       <div className="report-heading">
@@ -268,7 +268,7 @@ export function ReportDetail({ id }: { id: string }) {
             <Trash2 size={18} />
           </button>}
           <Link
-            href={`/workspace?prompt=${submission.promptId}&revision=${id}`}
+            href={`/writing/write?prompt=${submission.promptId}&revision=${id}`}
             className="btn btn-secondary"
           >
             <FilePenLine size={16} />
@@ -281,7 +281,7 @@ export function ReportDetail({ id }: { id: string }) {
         <div>
           <p><strong>{t("Bài có thể lạc đề.", "Your essay may be off topic.")}</strong> {t("Band bên dưới có thể cao hơn thực tế. Hãy đọc lại đề, và nếu bài trả lời chuyện khác thì viết lại.", "The band below may be higher than it should be. Reread the question and rewrite your essay if it answers something else.")}</p>
           {prompt && <p className="mt-2" lang="en">{prompt.text} {prompt.instruction}</p>}
-          <p className="mt-2"><Link className="text-link" href={`/workspace?prompt=${submission.promptId}&revision=${id}`}>{t("Tự sửa bài", "Revise your essay")}</Link> · {t("AI có thể đoán sai; nếu bài đúng đề, bạn bỏ qua cảnh báo này.", "The AI can be wrong; ignore this warning if your essay answers the question.")}</p>
+          <p className="mt-2"><Link className="text-link" href={`/writing/write?prompt=${submission.promptId}&revision=${id}`}>{t("Tự sửa bài", "Revise your essay")}</Link> · {t("AI có thể đoán sai; nếu bài đúng đề, bạn bỏ qua cảnh báo này.", "The AI can be wrong; ignore this warning if your essay answers the question.")}</p>
         </div>
       </div>}
       <div className="report-overview">
@@ -542,7 +542,7 @@ export function ReportDetail({ id }: { id: string }) {
           <div key={item.id} className="mt-4 border-t pt-4">
             <div className="flex items-center justify-between flex-wrap gap-3">
               <strong>{item.title}</strong>
-              <Link className="text-link" href={`/practice?attempt=${item.id}`}>{item.status === "done" ? t("Xem lại", "Review") : t("Làm bài", "Practise")} <ArrowRight size={14} /></Link>
+              <Link className="text-link" href={`/writing/practice?attempt=${item.id}`}>{item.status === "done" ? t("Xem lại", "Review") : t("Làm bài", "Practise")} <ArrowRight size={14} /></Link>
             </div>
             <p className="muted text-sm mt-2">{t("Vì sao chọn", "Why this one")}: {t(criteria[item.feedback!.criterion].short, criteria[item.feedback!.criterion].name)} · {systemText(item.feedback!.title, language)}</p>
             <p className="muted text-sm">{t("Kỹ năng cải thiện", "Skill")}: {item.skillName}</p>

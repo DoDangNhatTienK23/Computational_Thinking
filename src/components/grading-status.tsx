@@ -74,9 +74,9 @@ export function GradingStatus({ record }: { record: SubmissionRecord }) {
         <details className="mt-4"><summary>{t("Xem bài đã nộp", "View the submitted essay")}</summary><p className="essay-font whitespace-pre-wrap mt-3" lang="en">{record.content}</p></details>
         {error && <p className="inline-warning mt-4" role="alert">{error}</p>}
         <div className="flex flex-wrap gap-3 mt-6">
-          {ungradable && <Link className="btn btn-primary" href={`/workspace?${new URLSearchParams({ prompt: record.promptCode, revision: record.id })}`}>{t("Tự sửa bài", "Revise your essay")}</Link>}
+          {ungradable && <Link className="btn btn-primary" href={`/writing/write?${new URLSearchParams({ prompt: record.promptCode, revision: record.id })}`}>{t("Tự sửa bài", "Revise your essay")}</Link>}
           {record.canRetry && <Button disabled={busy} onClick={() => void run(() => reassess(record.id))}>{t("Chấm lại", "Grade again")}</Button>}
-          <Link className="btn btn-secondary" href="/reports">{t("Về danh sách bài viết", "Back to essay history")}</Link>
+          <Link className="btn btn-secondary" href="/writing/history">{t("Về danh sách bài viết", "Back to essay history")}</Link>
           {confirming
             ? <Button variant="danger" disabled={busy} onClick={() => void run(() => remove(record.id))}>{t("Xác nhận xóa vĩnh viễn", "Confirm permanent deletion")}</Button>
             : <Button variant="ghost" disabled={busy} onClick={() => setConfirming(true)}>{t("Xóa bài", "Delete essay")}</Button>}
@@ -114,7 +114,7 @@ export function AwaitingEssays() {
           <span>{getPrompt(record.promptCode)?.title ?? record.promptCode} · {countWords(record.content)} {t("từ", "words")} · {formatDate(record.submittedAt, language)}</span>
           <span className="flex items-center gap-3">
             <Badge tone="amber">{record.errorCode === UNGRADABLE_INPUT ? t("Chưa thể chấm band", "Band score unavailable") : record.status === "failed" ? t("Chấm lỗi", "Failed") : record.status === "running" ? t("Đang chấm", "Grading") : t("Chờ chấm", "Queued")}</Badge>
-            <Link className="text-link" href={`/workspace/grading?id=${record.id}`}>{t("Xem trạng thái", "View status")}</Link>
+            <Link className="text-link" href={`/writing/grading?id=${record.id}`}>{t("Xem trạng thái", "View status")}</Link>
           </span>
         </div>
       ))}

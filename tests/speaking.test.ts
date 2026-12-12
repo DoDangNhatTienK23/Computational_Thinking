@@ -80,3 +80,31 @@ test("reading, hearing and deleting need a valid id and belong to the owner", as
   assert.equal(await viewAttempt(db, "u1", row.id), null);
   assert.deepEqual(asked[0], [row.id, "u1"]);
 });
+
+// Chạy trên cơ sở dữ liệu thật khi có TEST_DATABASE_URL; cần đã chạy migration 001_speaking_attempts.sql.
+const url = process.env.TEST_DATABASE_URL;
+
+test("deleting an account removes its recordings, audio and transcripts", { skip: !url && "đặt TEST_DATABASE_URL để chạy" }, async () => {
+  const { Pool } = await import("pg");
+  const { randomUUID } = await import("node:crypto");
+  const { deleteAccountData } = await import("../src/server/repositories/account");
+  const pool = new Pool({ connectionString: url });
+  const email = `bc-test-${randomUUID()}@example.com`;
+  try {
+    const user: string = (await pool.query("INSERT INTO users (email, display_name, target_band) VALUES ($1, 'Test speaking', 7) RETURNING id", [email])).rows[0].id;
+    const created = await createAttempt(pool, user, {
+      promptCode: speakingPrompts[0].code, part: 2, idempotencyKey: `key-${randomUUID()}`,
+      mime: "audio/webm", seconds: 60, data: Buffer.from("fake audio"),
+    });
+    assert.equal(created.type, "created");
+    const id = (created as Extract<typeof created, { type: "created" }>).attempt.id;
+    await pool.query("UPDATE speaking_attempts SET transcript = 'secret words' WHERE id = $1", [id]);
+    assert.equal(await deleteAccountData(pool, user), true);
+    assert.equal((await pool.query("SELECT count(*)::int AS n FROM speaking_attempts WHERE user_id = $1", [user])).rows[0].n, 0);
+    assert.equal((await pool.query("SELECT count(*)::int AS n FROM speaking_audio WHERE attempt_id = $1", [id])).rows[0].n, 0);
+    await pool.query("DELETE FROM audit_logs WHERE entity_id = $1", [user]);
+  } finally {
+    await pool.query("DELETE FROM users WHERE email = $1", [email]);
+    await pool.end();
+  }
+});

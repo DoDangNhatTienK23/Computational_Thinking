@@ -80,7 +80,7 @@ export function RubricGuide() {
               ))}
             </div>
             <Link
-              href={`/reports/demo-03?criterion=${id}`}
+              href={`/writing/history/demo-03?criterion=${id}`}
               className="text-link"
             >
               {t("Xem trong một báo cáo mẫu", "See it in a sample report")} <ArrowRight size={14} />

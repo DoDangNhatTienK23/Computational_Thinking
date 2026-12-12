@@ -57,8 +57,8 @@ export function DeleteAccount({ userId }: { userId: string }) {
     <div className="danger-zone">
       <div className="flex items-center gap-2"><Trash2 size={16} /><h3>{t("Xóa hồ sơ", "Delete account")}</h3></div>
       <p className="muted mt-2">{t(
-        "Xóa vĩnh viễn tài khoản cùng mọi bài viết, bản nháp, báo cáo, phản hồi, bài luyện và lộ trình. Không thể hoàn tác. Bản sao lưu của nhà cung cấp database có thể còn giữ dữ liệu cho đến khi hết hạn.",
-        "Permanently deletes your account with every essay, draft, report, rating, practice and plan. This cannot be undone. The database provider's backups may keep data until they expire.",
+        "Xóa vĩnh viễn tài khoản cùng mọi bài viết, bản nháp, báo cáo, phản hồi, bài luyện, lộ trình, bản ghi âm và bản chép lời. Không thể hoàn tác. Bản sao lưu của nhà cung cấp database có thể còn giữ dữ liệu cho đến khi hết hạn.",
+        "Permanently deletes your account with every essay, draft, report, rating, practice, plan, recording and transcript. This cannot be undone. The database provider's backups may keep data until they expire.",
       )}</p>
       {!confirming ? <Button variant="ghost" className="mt-3 danger-text" onClick={() => { setConfirming(true); setError(""); }}>{t("Xóa hồ sơ của tôi", "Delete my account")}</Button> : (
         <form className="mt-4" onSubmit={submit}>

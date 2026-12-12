@@ -1,25 +1,38 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { ArrowLeft, Download, Printer } from "lucide-react";
 import { countWords, criteria, criterionIds, paragraphs } from "@/domain/models";
+import { speakingPrompt } from "@/data/speaking-prompts";
+import { skills, speakingScores } from "@/domain/skills";
+import type { SpeakingAttemptView } from "@/domain/speaking";
+import { fetchSpeakingAttempts } from "@/services/speaking-api";
 import { systemText } from "@/domain/system-text";
 import type { SubmissionRecord } from "@/domain/submissions";
 import { useCatalog } from "./catalog-provider";
 import { useLearning } from "./learning-provider";
+import { useProfile } from "./profile-provider";
 import { useLocale } from "./locale";
 import { useSubmissions } from "./submissions-provider";
 import { Button, PageIntro } from "./ui";
 
 /** Bản đọc được của dữ liệu học tập; học viên lưu thành PDF bằng hộp thoại in của trình duyệt. */
 export function ExportView() {
-  const { profile, bookmarks, attempts } = useLearning();
+  const { profile } = useProfile();
+  const { bookmarks, attempts } = useLearning();
   const { records } = useSubmissions();
   const { getPrompt } = useCatalog();
   const { language, t } = useLocale();
   const date = (value: string) => new Date(value).toLocaleDateString(language === "en" ? "en-GB" : "vi-VN", { dateStyle: "long" });
   const today = new Date().toISOString().slice(0, 10);
+  // null: đang tải; lỗi mạng cũng cho danh sách rỗng để phần Writing vẫn xuất được.
+  const [speaking, setSpeaking] = useState<SpeakingAttemptView[] | null>(null);
+  useEffect(() => {
+    let live = true;
+    fetchSpeakingAttempts().then((list) => { if (live) setSpeaking(list); }).catch(() => { if (live) setSpeaking([]); });
+    return () => { live = false; };
+  }, []);
 
   // Trình duyệt lấy tiêu đề trang làm tên file PDF gợi ý.
   useEffect(() => {
@@ -32,7 +45,7 @@ export function ExportView() {
   const saved = bookmarks.map(getPrompt).filter((prompt) => prompt !== undefined);
 
   function downloadRaw() {
-    const url = URL.createObjectURL(new Blob([JSON.stringify({ profile, bookmarks, submissions: records, practice: attempts }, null, 2)], { type: "application/json" }));
+    const url = URL.createObjectURL(new Blob([JSON.stringify({ profile, bookmarks, submissions: records, practice: attempts, speaking: speaking ?? [] }, null, 2)], { type: "application/json" }));
     const anchor = document.createElement("a");
     anchor.href = url;
     anchor.download = `bandcraft-data-${today}.json`;
@@ -61,7 +74,7 @@ export function ExportView() {
 
       <article className="panel export-document">
         <header>
-          <p className="eyebrow">BANDCRAFT · IELTS WRITING TASK 2</p>
+          <p className="eyebrow">BANDCRAFT · IELTS WRITING &amp; SPEAKING</p>
           <h1>{t("Hồ sơ học tập", "Learning record")}</h1>
           <dl className="export-facts">
             <div><dt>{t("Họ tên", "Name")}</dt><dd>{profile.name}</dd></div>
@@ -129,6 +142,27 @@ export function ExportView() {
           {saved.length
             ? <ul>{saved.map((prompt) => <li key={prompt.id}><strong>{prompt.title}</strong>: {prompt.text}</li>)}</ul>
             : <p>{t("Chưa lưu đề nào.", "No saved prompts.")}</p>}
+        </section>
+
+        <section>
+          <h2>{t("Bài nói (Speaking)", "Speaking")} ({speaking?.length ?? 0})</h2>
+          <p className="export-note">{t("File này gồm bản chép lời và điểm, không gồm âm thanh. Nghe lại trong Phòng nói.", "This file has transcripts and scores, not the audio. Listen back in the Speaking room.")}</p>
+          {speaking === null && <p>{t("Đang tải…", "Loading…")}</p>}
+          {speaking?.length === 0 && <p>{t("Chưa nộp bản ghi nào.", "No recordings submitted yet.")}</p>}
+          {speaking?.map((attempt, index) => {
+            const scores = speakingScores(attempt.result);
+            return (
+              <section className="export-item" key={attempt.id}>
+                <h3>{index + 1}. {speakingPrompt(attempt.promptCode)?.title ?? attempt.promptCode}</h3>
+                <p className="export-meta">{date(attempt.createdAt)} · Part {attempt.part} · {Math.round(attempt.audioSeconds)} {t("giây", "sec")}</p>
+                {attempt.transcript ? paragraphs(attempt.transcript).map((paragraph, i) => <p className="export-essay" key={i}>{paragraph}</p>) : <p>{t("Chưa có bản chép lời.", "No transcript yet.")}</p>}
+                {attempt.overallBand !== null && <table className="export-scores">
+                  <thead><tr><th>{t("Band chung", "Overall")}</th>{skills.speaking.criteria.map((id) => <th key={id}>{id}</th>)}</tr></thead>
+                  <tbody><tr><td>{attempt.overallBand.toFixed(1)}</td>{skills.speaking.criteria.map((id) => <td key={id}>{scores[id]?.toFixed(1) ?? "—"}</td>)}</tr></tbody>
+                </table>}
+              </section>
+            );
+          })}
         </section>
       </article>
     </div>
