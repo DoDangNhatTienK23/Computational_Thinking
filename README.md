@@ -134,6 +134,75 @@ Nếu thiếu thư mục `tmp/mistral-pilot/qwen-feedback`, tải checkpoint Qwe
 
 Kiểm tra adapter website bằng `npm.cmd test`, parser và ranh giới API Python bằng `npm.cmd run ai:test`.
 
+## Speaking Part 2 local
+
+API thử nghiệm chạy riêng với Python 3.12 và Ollama. VieNeu-TTS v3 Turbo sinh sẵn
+audio tiếng Anh cho năm cue card. faster-whisper `small.en` chạy CPU INT8. Qwen3 4B
+Instruct chấm thử ba tiêu chí, trả góp ý và mốc trích dẫn từ transcript.
+Điểm phát âm và band tổng để trống. Band từng tiêu chí chưa được hiệu chuẩn.
+
+Chạy các lệnh PowerShell sau từ thư mục gốc repo. Cần Internet lần đầu để cài
+gói và tải model. Các model và audio đề được lưu trong `tmp/speaking-ai`.
+
+```powershell
+py -3.12 -m venv tmp/speaking-ai/.venv
+$speakingPython = ".\tmp\speaking-ai\.venv\Scripts\python.exe"
+& $speakingPython -m pip install -r scripts/speaking-requirements.txt
+& $speakingPython -m scripts.speaking_ai
+```
+
+Terminal 1 chạy một tiến trình Ollama riêng cho Speaking.
+
+```powershell
+$env:OLLAMA_HOST = "127.0.0.1:11435"
+$env:OLLAMA_MODELS = Join-Path (Get-Location) "tmp/speaking-ai/ollama"
+$env:OLLAMA_NO_CLOUD = "1"
+ollama serve
+```
+
+Terminal 2 tải Qwen và khởi động API. Các lần sau có thể chạy dòng cuối sau khi Ollama đã bật.
+
+```powershell
+$env:OLLAMA_HOST = "127.0.0.1:11435"
+ollama pull qwen3:4b-instruct
+& .\tmp\speaking-ai\.venv\Scripts\python.exe -m scripts.speaking_server
+```
+
+Nếu đã tải đúng model vào Ollama đang nghe ở 11434, có thể đặt
+`$env:SPEAKING_OLLAMA_PORT = "11434"` trước khi chạy API và dùng tiến trình đó.
+
+```powershell
+$speakingUrl = "http://127.0.0.1:8002"
+Invoke-RestMethod "$speakingUrl/health"
+Invoke-RestMethod "$speakingUrl/api/speaking/part2/prompts"
+curl.exe -fS "$speakingUrl/api/speaking/part2/prompts/useful-skill/audio" -o tmp/speaking-ai/useful-skill.wav
+curl.exe --fail-with-body -sS --max-time 130 "$speakingUrl/api/speaking/part2/assess" -F "promptId=useful-skill" -F "audio=@C:\path\to\answer.webm"
+```
+
+Gửi một bài nói tiếng Anh cho cue card đã chọn. API nhận WAV, WebM/Opus hoặc MP4/AAC
+tối đa 12 MiB và 120 giây. Kết quả gồm transcript, các đoạn có timestamp, số liệu nhịp
+nói và ba band thử nghiệm. Phản hồi lỗi có `code` để gọi lại hoặc thu lại theo trường hợp.
+Khi một lượt đang được xử lý, lượt tiếp theo nhận HTTP 429. Dịch vụ nghe trên loopback,
+xử lý tại chỗ và không lưu lịch sử audio hoặc transcript. Có thể xem mô tả API ở
+`http://127.0.0.1:8002/openapi.json`.
+
+Kiểm thử và so sánh STT với bản chép tay. Mỗi mục trong manifest có dạng
+`{"audio":"sample.wav","text":"Reference transcript."}`, với đường dẫn audio
+tính từ thư mục chứa manifest. WER bỏ dấu câu, bỏ phân biệt hoa thường và giữ nguyên
+cách viết số.
+
+Trong lần kiểm tra trên 32 câu đọc tiếng Anh của bốn người nói tiếng Việt từ
+[L2-ARCTIC](https://psi.engr.tamu.edu/l2-arctic-corpus/), WER của faster-whisper
+là 13,61% và của Gipformer là 65,51%. Đây là phép thử chọn STT trên câu đọc.
+Chất lượng chấm band cho bài Part 2 cần tập bài nói tự do có điểm của giáo viên.
+
+```powershell
+$speakingPython = ".\tmp\speaking-ai\.venv\Scripts\python.exe"
+& $speakingPython -m unittest discover -s tests -p test_speaking_ai.py
+& $speakingPython -m pip install sherpa-onnx==1.13.8 sherpa-onnx-core==1.13.8
+& $speakingPython -m scripts.speaking_asr_benchmark tmp/speaking-ai/manifest.json
+```
+
 ## Google OAuth
 
 Điền cả `GOOGLE_CLIENT_ID` và `GOOGLE_CLIENT_SECRET` trong `.env.local`, dùng OAuth client loại Web application. Trong Google Cloud, Authorized redirect URI phải khớp chính xác với `BETTER_AUTH_URL` cộng `/api/auth/callback/google`. Ví dụ với `BETTER_AUTH_URL=http://localhost:3000`, nhập `http://localhost:3000/api/auth/callback/google`. Google yêu cầu khớp cả giao thức, host, cổng và đường dẫn ([hướng dẫn Google](https://developers.google.com/identity/protocols/oauth2/web-server)). Khởi động lại `npm run dev` sau khi đổi biến môi trường.
