@@ -2,7 +2,8 @@ import io
 import json
 import unittest
 import wave
-from unittest.mock import patch
+from dataclasses import dataclass
+from unittest.mock import Mock, patch
 
 from fastapi.testclient import TestClient
 
@@ -22,6 +23,15 @@ def silent_wav(seconds):
 
 
 class SpeakingTest(unittest.TestCase):
+    def test_transcript_removes_decoder_replacement_markers(self):
+        @dataclass
+        class Segment:
+            text: str
+
+        asr = Mock()
+        asr.transcribe.return_value = ([Segment(" I fixed the tire.\ufffd"), Segment("\ufffd")], None)
+        self.assertEqual(ai.transcribe(asr, None), [Segment("I fixed the tire.")])
+
     def test_decoder_rejects_invalid_and_overlong_audio(self):
         self.assertEqual(len(ai.decode_audio(silent_wav(1))), ai.SAMPLE_RATE)
         for data, code in [(b"", "empty_audio"), (b"not audio", "invalid_audio"),

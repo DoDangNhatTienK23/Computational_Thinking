@@ -5,7 +5,7 @@ import io
 import json
 import os
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Annotated
 from urllib.request import ProxyHandler, Request, build_opener
@@ -156,7 +156,12 @@ def transcribe(asr, audio):
         vad_parameters={"min_silence_duration_ms": 500},
         condition_on_previous_text=False,
     )
-    return [segment for segment in segments if segment.text.strip()]
+    clean_segments = []
+    for segment in segments:
+        text = segment.text.replace("\ufffd", "").strip()
+        if text:
+            clean_segments.append(replace(segment, text=text))
+    return clean_segments
 
 
 def speech_metrics(audio, speech_ranges, transcript):
@@ -209,7 +214,9 @@ Chấm ba tiêu chí, dùng band nguyên từ 1 đến 9 theo các mốc gần �
   Tốc độ nói và khoảng ngừng là thông tin bổ trợ. Không áp tốc độ chuẩn hay trừ điểm máy móc.
 - Lexical Resource: Band 5 đủ diễn đạt ý cơ bản, ít linh hoạt. Band 6 truyền tải được nghĩa và
   có cố gắng diễn đạt lại. Band 7 dùng từ chính xác, linh hoạt, có một số lựa chọn ít phổ biến.
-  Band 8–9 có độ chính xác và linh hoạt nhất quán.
+  Band 8–9 có độ chính xác và linh hoạt nhất quán. Trong nextStep của tiêu chí này, chỉ gợi ý
+  luyện một cụm từ tự nhiên đúng chủ đề (ví dụ: "fix a flat tire" cho bài nói về sửa xe)
+  hoặc giải thích cùng một ý theo cách khác. Không liệt kê từ hiếm hay yêu cầu thay từ.
 - Grammatical Range & Accuracy: Band 5 chủ yếu dùng cấu trúc đơn giản và hay sai khi dùng câu phức.
   Band 6 dùng cả câu đơn và câu phức, còn lỗi. Band 7 có nhiều câu đúng và dùng câu phức khá
   linh hoạt. Band 8–9 có cấu trúc đa dạng và chính xác nhất quán.
