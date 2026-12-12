@@ -19,7 +19,12 @@ export default async function OverviewPage() {
   if (!session) redirect("/welcome");
   const pool = getPool();
   const userId = session.user.id;
-  const [records, attempts, catalog] = await Promise.all([loadSubmissions(pool, userId), listAttempts(pool, userId), loadCatalog(pool)]);
+  const [records, attempts, catalog] = await Promise.all([
+    loadSubmissions(pool, userId),
+    // Lỗi bảng Speaking (ví dụ chưa chạy migration) không được làm hỏng trang chung.
+    listAttempts(pool, userId).catch((error) => { console.error("Speaking attempts unavailable", error); return []; }),
+    loadCatalog(pool),
+  ]);
   const prompts = new Map(catalog.prompts.map((prompt) => [prompt.id, prompt.title]));
   const summaries = [writingSummary(records), speakingSummary(attempts)];
   const activity = recentActivity(records, attempts, {

@@ -43,6 +43,8 @@ export const writingRoutes = {
   report: (id: string) => `/writing/history/${id}`,
 } as const;
 export const speakingRoutes = {
+  prompts: "/speaking/prompts",
+  record: "/speaking/record",
   home: "/speaking",
   history: "/speaking/history",
   guide: "/speaking/guide",

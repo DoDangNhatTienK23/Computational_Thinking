@@ -17,17 +17,18 @@ const tabs: Record<SkillId, Tab[]> = {
     { href: "/writing/guide", vi: "Hướng dẫn tiêu chí", en: "Criteria guide" },
   ],
   speaking: [
-    { href: "/speaking", vi: "Làm bài", en: "Practise" },
+    { href: "/speaking", vi: "Tổng quan", en: "Overview" },
+    { href: "/speaking/prompts", vi: "Đề", en: "Prompts" },
+    { href: "/speaking/record", vi: "Nói", en: "Speak" },
     { href: "/speaking/history", vi: "Lịch sử", en: "History" },
     { href: "/speaking/guide", vi: "Hướng dẫn tiêu chí", en: "Criteria guide" },
   ],
 };
 
-/** Thanh mục con của một kỹ năng. Trang soạn bài được để toàn màn hình nên không hiện thanh này. */
+/** Thanh mục con của một kỹ năng. Hai kỹ năng dùng cùng thứ tự: Tổng quan, Đề, làm bài, Lịch sử, rồi phần riêng. */
 export function SkillTabs({ skill }: { skill: SkillId }) {
   const pathname = usePathname();
   const { t } = useLocale();
-  if (pathname.startsWith("/writing/write")) return null;
   const list = tabs[skill];
   const active = (tab: Tab) => {
     const prefixes = [tab.href, ...(tab.also ?? [])];

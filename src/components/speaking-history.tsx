@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { useLocale } from "./locale";
 import { Badge, Button } from "./ui";
@@ -8,34 +8,18 @@ import { formatDate, formatTime } from "@/domain/models";
 import { criterionNames } from "@/domain/skills";
 import { speakingErrorText, speakingReport } from "@/domain/speaking-result";
 import type { SpeakingAttemptView, SpeakingPrompt } from "@/domain/speaking";
-import { fetchSpeakingAttempts, removeSpeakingAttempt } from "@/services/speaking-api";
+import { removeSpeakingAttempt } from "@/services/speaking-api";
+import { useSpeakingAttempts } from "./use-speaking-attempts";
 
-const POLL_MS = 4000;
 const statusLabel = (status: SpeakingAttemptView["status"]): [string, string] =>
   status === "succeeded" ? ["Đã chấm", "Graded"] : status === "failed" ? ["Chấm lỗi", "Failed"] : status === "running" ? ["Đang chấm", "Grading"] : ["Chờ chấm", "Queued"];
 
 /** Lịch sử bản ghi Speaking: trạng thái chấm, nghe lại, bản chép lời, điểm và xóa. */
 export function SpeakingHistory({ prompts }: { prompts: SpeakingPrompt[] }) {
   const { language, t } = useLocale();
-  const [attempts, setAttempts] = useState<SpeakingAttemptView[]>([]);
-  const [loaded, setLoaded] = useState(false);
+  const { attempts, setAttempts, loaded } = useSpeakingAttempts();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-
-  const load = useCallback(async () => {
-    try {
-      setAttempts(await fetchSpeakingAttempts());
-    } catch { /* Giữ danh sách cũ; lần hỏi sau sẽ thử lại. */ }
-    setLoaded(true);
-  }, []);
-  useEffect(() => { void load(); }, [load]);
-  // Hỏi lại định kỳ khi còn bản ghi đang chờ hoặc đang chấm.
-  const pending = attempts.some((item) => item.status === "queued" || item.status === "running");
-  useEffect(() => {
-    if (!pending) return;
-    const timer = setInterval(() => void load(), POLL_MS);
-    return () => clearInterval(timer);
-  }, [pending, load]);
 
   async function remove(id: string) {
     setBusy(true);
@@ -58,7 +42,7 @@ export function SpeakingHistory({ prompts }: { prompts: SpeakingPrompt[] }) {
         "Điểm Speaking chỉ là ước lượng, có thể sai và không phải điểm thi chính thức.",
         "Speaking scores are estimates, may be wrong and are not official exam scores.",
       )}</p>
-      <p className="mt-3"><Link className="btn btn-primary" href="/speaking">{t("Ghi âm bài mới", "Record a new answer")}</Link></p>
+      <p className="mt-3"><Link className="btn btn-primary" href="/speaking/prompts">{t("Ghi âm bài mới", "Record a new answer")}</Link></p>
       {error && <p className="inline-warning mt-4" role="alert">{error}</p>}
       <section className="panel p-6 mt-5">
         <h2>{t("Bản ghi của bạn", "Your recordings")}</h2>

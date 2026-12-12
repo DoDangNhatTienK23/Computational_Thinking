@@ -15,7 +15,7 @@ import {
 
 const routes: Record<SkillId, { home: string; history: string; start: string }> = {
   writing: { home: writingRoutes.home, history: writingRoutes.history, start: writingRoutes.prompts },
-  speaking: { home: speakingRoutes.home, history: speakingRoutes.history, start: speakingRoutes.home },
+  speaking: { home: speakingRoutes.home, history: speakingRoutes.history, start: speakingRoutes.prompts },
 };
 
 /** Tổng quan chung: tiến độ từng kỹ năng, việc nên làm và hoạt động gần đây. Chi tiết nằm ở trang của từng kỹ năng. */

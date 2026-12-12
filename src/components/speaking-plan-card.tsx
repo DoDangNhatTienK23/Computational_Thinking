@@ -34,7 +34,7 @@ export function SpeakingPlanCard({ week }: { week: string | null }) {
       <h2 className="text-lg">{t("Luyện nói tuần này", "Speaking this week")}</h2>
       {thisWeek !== null && <p className="muted mt-3">{t(`Tuần này bạn đã nộp ${thisWeek} bản ghi.`, `You have submitted ${thisWeek} recordings this week.`)}</p>}
       {prompt && <p className="mt-3">{t("Đề gợi ý", "Suggested prompt")}: <strong>{prompt.title}</strong></p>}
-      <Link className="text-link mt-4" href="/speaking">{t("Mở phòng nói", "Open the speaking room")}<ArrowRight size={14} /></Link>
+      <Link className="text-link mt-4" href={prompt ? `/speaking/record?prompt=${prompt.code}` : "/speaking/prompts"}>{t("Mở phòng nói", "Open the speaking room")}<ArrowRight size={14} /></Link>
     </div>
   );
 }

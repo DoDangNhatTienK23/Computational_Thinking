@@ -89,7 +89,7 @@ export function AppShell({ children, account, googleEnabled, onSignOut, signingO
               <span>{t("Mục tiêu", "Target")}</span>
               <strong>{profile.targetBand.toFixed(1)}</strong>
             </button>
-            <Link href={inSpeaking ? "/speaking" : "/writing/prompts"} className="btn btn-primary header-write">
+            <Link href={inSpeaking ? "/speaking/prompts" : "/writing/prompts"} className="btn btn-primary header-write">
               <Plus size={16} /> {inSpeaking ? t("Bài nói mới", "New recording") : t("Bài viết mới", "New essay")}
             </Link>
             <span className="header-divider" />
