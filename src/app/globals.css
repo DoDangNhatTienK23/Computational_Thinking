@@ -4719,3 +4719,108 @@ svg {
     animation: none !important;
   }
 }
+
+/* Thanh mục con của từng kỹ năng */
+.skill-tabs {
+  background: light-dark(#fbfcfb, #151b19);
+  border-bottom: 1px solid light-dark(#e3e9e5, #2f3835);
+}
+.skill-tabs-inner {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  overflow-x: auto;
+  padding-top: 8px;
+  padding-bottom: 8px;
+}
+.skill-tabs-name {
+  font-size: 12px;
+  color: var(--forest);
+  margin-right: 10px;
+  white-space: nowrap;
+}
+.skill-tabs a {
+  padding: 7px 12px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  color: light-dark(#5f6b66, #b1beba);
+}
+.skill-tabs a:hover {
+  background: light-dark(#f2f7f4, #1e2a23);
+  color: var(--forest);
+}
+.skill-tabs a.active {
+  background: light-dark(#e3f2ea, #203e30);
+  color: var(--forest);
+}
+
+/* Tổng quan chung */
+.skill-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 16px;
+}
+.skill-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 22px;
+}
+.skill-card header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+.skill-card .skill-band {
+  font-size: 34px;
+  line-height: 1;
+  font-weight: 600;
+}
+.skill-card .skill-band small {
+  font-size: 12px;
+  font-weight: 400;
+}
+.skill-card .skill-actions {
+  margin-top: auto;
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.trend-legend {
+  display: flex;
+  gap: 16px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  margin-bottom: 8px;
+}
+.trend-legend i {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  margin-right: 6px;
+}
+.activity-list {
+  display: grid;
+  gap: 8px;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.activity-list li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid light-dark(#e3e9e5, #2f3835);
+  border-radius: 8px;
+}
+.activity-list li > span:first-child {
+  min-width: 64px;
+}
+.activity-list a {
+  margin-left: auto;
+}

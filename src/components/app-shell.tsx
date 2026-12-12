@@ -14,7 +14,7 @@ import {
   ShieldCheck,
   LogOut,
 } from "lucide-react";
-import { useLearning } from "./learning-provider";
+import { useProfile } from "./profile-provider";
 import { useWritingSession } from "./writing-session";
 import { SettingsDialog } from "./settings-dialog";
 import type { AccountUser } from "./account-session";
@@ -24,9 +24,8 @@ import { ThemeToggle } from "./theme-toggle";
 
 const nav = [
   { href: "/", label: "Tổng quan", en: "Overview" },
-  { href: "/workspace", label: "Phòng viết", en: "Writing room" },
-  { href: "/reports", label: "Phản hồi", en: "Feedback" },
-  { href: "/library", label: "Thư viện đề", en: "Prompt library" },
+  { href: "/writing", label: "Viết", en: "Writing" },
+  { href: "/speaking", label: "Nói", en: "Speaking" },
   { href: "/plan", label: "Lộ trình", en: "Learning plan" },
 ];
 export function AppShell({ children, account, googleEnabled, onSignOut, signingOut }: {
@@ -37,7 +36,8 @@ export function AppShell({ children, account, googleEnabled, onSignOut, signingO
   signingOut: boolean;
 }) {
   const pathname = usePathname();
-  const { profile } = useLearning();
+  const { profile } = useProfile();
+  const inSpeaking = pathname.startsWith("/speaking");
   const { language, t } = useLocale();
   const { session: writing } = useWritingSession();
   const { settingsOpen, setSettingsOpen, googleNotice, dismissNotice } = useAccountReturn();
@@ -60,7 +60,7 @@ export function AppShell({ children, account, googleEnabled, onSignOut, signingO
             <span>
               BandCraft<span className="brand-dot">.</span>
             </span>
-            <span className="brand-tag">TASK 2</span>
+            <span className="brand-tag">IELTS</span>
           </Link>
           <nav className="desktop-nav" aria-label={t("Điều hướng chính", "Main navigation")}>
             {nav.map((item) => (
@@ -89,8 +89,8 @@ export function AppShell({ children, account, googleEnabled, onSignOut, signingO
               <span>{t("Mục tiêu", "Target")}</span>
               <strong>{profile.targetBand.toFixed(1)}</strong>
             </button>
-            <Link href="/library" className="btn btn-primary header-write">
-              <Plus size={16} /> {t("Bài viết mới", "New essay")}
+            <Link href={inSpeaking ? "/speaking/prompts" : "/writing/prompts"} className="btn btn-primary header-write">
+              <Plus size={16} /> {inSpeaking ? t("Bài nói mới", "New recording") : t("Bài viết mới", "New essay")}
             </Link>
             <span className="header-divider" />
             <button
@@ -136,7 +136,7 @@ export function AppShell({ children, account, googleEnabled, onSignOut, signingO
                 key={item.href}
                 href={item.href}
                 onClick={() => setMobileOpen(false)}
-                className={pathname === item.href ? "active" : ""}
+                className={pathname === item.href || (item.href !== "/" && pathname.startsWith(item.href)) ? "active" : ""}
               >
                 {t(item.label, item.en)}
                 <ArrowUpRight size={16} />
@@ -152,7 +152,7 @@ export function AppShell({ children, account, googleEnabled, onSignOut, signingO
             {t("Không gian tự học", "Independent learning")}{" "}
             <span className="context-slash">/</span>
             <span className="context-detail">
-              IELTS Academic · Writing Task 2
+              IELTS Academic · Writing &amp; Speaking
             </span>
           </span>
         </div>
@@ -180,10 +180,10 @@ export function AppShell({ children, account, googleEnabled, onSignOut, signingO
               <Feather size={18} />
               BandCraft.
             </Link>
-            <p>{t("Mỗi lần viết, một bước tiến.", "Every essay, a step forward.")}</p>
+            <p>{t("Mỗi lần luyện, một bước tiến.", "Every practice, a step forward.")}</p>
           </div>
           <div className="footer-links">
-            <Link href="/guide">
+            <Link href={inSpeaking ? "/speaking/guide" : "/writing/guide"}>
               <CircleHelp size={14} /> {t("Hướng dẫn rubric", "Rubric guide")}
             </Link>
             <button onClick={() => setSettingsOpen(true)}>

@@ -1,0 +1,9 @@
+av==19.0.2
+fastapi==0.168.0
+faster-whisper==1.2.1
+huggingface-hub==2.7.0
+numpy==2.5.5
+pydantic==2.14.4
+python-multipart==0.0.34
+uvicorn==0.56.0
+vieneu==3.7.1

@@ -24,7 +24,7 @@ export function SubmissionCard({ submission }: { submission: Submission }) {
           )}
           {submission.revisionOf && <Badge tone="amber">{t("Bản sửa", "Revision")}</Badge>}
         </div>
-        <Link href={`/reports/${submission.id}`} className="submission-title">
+        <Link href={`/writing/history/${submission.id}`} className="submission-title">
           {prompt?.text ?? t("Đề không còn trong thư viện", "This prompt is no longer in the library")}
         </Link>
         <div className="submission-meta">
@@ -54,7 +54,7 @@ export function SubmissionCard({ submission }: { submission: Submission }) {
               : submission.evaluation.provider === "curated-demo" ? t("Band mẫu", "Sample band") : t("Band ước lượng", "Estimated band")}
           </span>
         </div>
-        <Link className="text-link text-xs" href={`/reports/${submission.id}`}>
+        <Link className="text-link text-xs" href={`/writing/history/${submission.id}`}>
           {t("Xem phản hồi", "View feedback")}
           <ArrowRight size={14} />
         </Link>

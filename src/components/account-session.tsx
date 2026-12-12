@@ -2,43 +2,36 @@
 
 import type { ReactNode } from "react";
 import { SessionGate } from "./session-gate";
-import { LearningProvider } from "./learning-provider";
-import { SubmissionsProvider } from "./submissions-provider";
-import type { SubmissionRecord } from "@/domain/submissions";
-import type { PracticeData } from "@/domain/practice";
+import { ProfileProvider } from "./profile-provider";
 import { AppShell } from "./app-shell";
-import { CatalogProvider } from "./catalog-provider";
-import type { Catalog } from "@/domain/content";
+import type { Profile } from "@/domain/models";
 import type { SessionView } from "@/domain/writing";
 import { WritingSessionProvider } from "./writing-session";
-import type { AccountData } from "@/server/repositories/account";
 
 export interface AccountUser { id: string; name: string; email: string }
 
-export function AccountSession({ user, account, catalog, openSession, submissions, practice, googleEnabled, children }: {
+/**
+ * Phần dùng chung cho mọi kỹ năng: phiên đăng nhập, hồ sơ, khung điều hướng.
+ * Dữ liệu riêng của từng kỹ năng được tải ở layout của kỹ năng đó.
+ * Phiên viết đang mở nằm ở đây vì đồng hồ vẫn chạy khi người học sang kỹ năng khác.
+ */
+export function AccountSession({ user, profile, openSession, googleEnabled, children }: {
   user: AccountUser;
-  account: AccountData;
-  catalog: Catalog;
+  profile: Profile;
   openSession: SessionView | null;
-  submissions: SubmissionRecord[];
-  practice: PracticeData;
   googleEnabled: boolean;
   children: ReactNode;
 }) {
   return (
-    <SessionGate userId={user.id} language={account.profile.language}>
+    <SessionGate userId={user.id} language={profile.language}>
       {({ signOut, signingOut }) => (
-        <CatalogProvider catalog={catalog}>
-          <SubmissionsProvider key={user.id} initial={submissions}>
-            <LearningProvider key={user.id} account={account} practice={practice}>
-              <WritingSessionProvider key={user.id} userId={user.id} initial={openSession}>
-                <AppShell account={user} googleEnabled={googleEnabled} onSignOut={signOut} signingOut={signingOut}>
-                  {children}
-                </AppShell>
-              </WritingSessionProvider>
-            </LearningProvider>
-          </SubmissionsProvider>
-        </CatalogProvider>
+        <ProfileProvider key={user.id} initial={profile}>
+          <WritingSessionProvider key={user.id} userId={user.id} initial={openSession}>
+            <AppShell account={user} googleEnabled={googleEnabled} onSignOut={signOut} signingOut={signingOut}>
+              {children}
+            </AppShell>
+          </WritingSessionProvider>
+        </ProfileProvider>
       )}
     </SessionGate>
   );

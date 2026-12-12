@@ -45,7 +45,7 @@ export default function Reports() {
         title={t("Mỗi bài viết đều có điều để học.", "Every essay has something to teach you.")}
         description={t("Đọc lại bằng chứng, hiểu một vấn đề và chọn điều bạn sẽ luyện tiếp.", "Read the evidence, understand one point and choose what to practise next.")}
       >
-        <Link href="/library" className="btn btn-primary">{t("Viết bài mới", "Write a new essay")} <ArrowUpRight size={16} /></Link>
+        <Link href="/writing/prompts" className="btn btn-primary">{t("Viết bài mới", "Write a new essay")} <ArrowUpRight size={16} /></Link>
       </PageIntro>
       <div className="stats-row">
         {[
@@ -77,7 +77,7 @@ export default function Reports() {
       {!submissions.length && <div className="panel"><EmptyState
         title={filtered ? t("Không có bài viết khớp bộ lọc", "No essays match your filters") : t("Hành trình bắt đầu từ bài đầu tiên", "Your journey starts with your first essay")}
         description={filtered ? t("Đổi khoảng ngày, chủ đề hoặc đặt lại bộ lọc để xem thêm bài.", "Change the date range or topic, or reset the filters.") : t("Chọn một đề, viết theo nhịp của bạn và quay lại đây để nhìn rõ bước tiếp theo.", "Choose a prompt, write at your own pace and return to find your next step.")}
-        href={filtered ? undefined : "/library"} label={filtered ? undefined : t("Chọn đề để viết", "Choose a writing prompt")}
+        href={filtered ? undefined : "/writing/prompts"} label={filtered ? undefined : t("Chọn đề để viết", "Choose a writing prompt")}
       /></div>}
       {pages > 1 && <nav className="flex items-center justify-center gap-4 mt-6" aria-label={t("Phân trang lịch sử", "History pagination")}>
         <Button variant="secondary" disabled={currentPage === 1} onClick={() => setPage(currentPage - 1)}>{t("Trước", "Previous")}</Button>

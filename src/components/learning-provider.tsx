@@ -2,24 +2,20 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { sampleSubmissions } from "@/data/seed";
-import type { Profile, Submission } from "@/domain/models";
+import type { Submission } from "@/domain/models";
 import type { Attempt, AttemptActionInput, OpenAttemptInput, PracticeData } from "@/domain/practice";
 import { gradedSubmissions } from "@/domain/submissions";
-import { sendBookmark, sendProfile } from "@/services/account-api";
+import { sendBookmark } from "@/services/account-api";
 import { fetchPractice, requestAttempt, sendAttempt } from "@/services/practice-api";
-import type { AccountData } from "@/server/repositories/account";
-import { rememberLanguage } from "@/domain/language";
-import { LanguageContext } from "./locale";
+import { useProfile } from "./profile-provider";
 import { useSubmissions } from "./submissions-provider";
 
 interface LearningContextValue extends PracticeData {
-  profile: Profile;
   bookmarks: string[];
   /** Bài đã chấm của tài khoản, kèm các báo cáo minh họa. */
   submissions: Submission[];
   /** Lỗi khi ghi đề đã lưu lên máy chủ. */
   syncError: string | null;
-  saveProfile: (profile: Profile) => Promise<boolean>;
   toggleBookmark: (promptId: string) => Promise<void>;
   markViewed: (submissionId: string) => void;
   refreshPractice: () => Promise<void>;
@@ -28,23 +24,21 @@ interface LearningContextValue extends PracticeData {
 }
 const LearningContext = createContext<LearningContextValue | null>(null);
 
-export function LearningProvider({ children, account, practice: initial }: {
+/** Dữ liệu học Writing: đề đã lưu, bài nộp đã chấm và bài luyện. Hồ sơ và ngôn ngữ nằm ở ProfileProvider. */
+export function LearningProvider({ children, bookmarks: initialBookmarks, practice: initial }: {
   children: ReactNode;
-  account: AccountData;
+  bookmarks: string[];
   practice: PracticeData;
 }) {
   const { records } = useSubmissions();
-  const [profile, setProfile] = useState(account.profile);
-  const [bookmarks, setBookmarks] = useState(account.bookmarks);
+  const { profile } = useProfile();
+  const [bookmarks, setBookmarks] = useState(initialBookmarks);
   const [practice, setPractice] = useState(initial);
   const [syncError, setSyncError] = useState<string | null>(null);
   const [samples] = useState(sampleSubmissions);
-  const saved = useRef(account.bookmarks);
+  const saved = useRef(initialBookmarks);
   const bookmarkQueue = useRef(Promise.resolve());
   const submissions = useMemo(() => [...gradedSubmissions(records), ...samples], [records, samples]);
-
-  // Trang đăng nhập sau khi đăng xuất vẫn dùng ngôn ngữ này.
-  useEffect(() => rememberLanguage(profile.language), [profile.language]);
 
   const refreshPractice = useCallback(async () => setPractice(await fetchPractice()), []);
   // Có báo cáo mới hoặc bài bị xóa: tải lại gợi ý bài luyện và mức kỹ năng.
@@ -78,14 +72,6 @@ export function LearningProvider({ children, account, practice: initial }: {
   const markViewed = useCallback((id: string) => setPractice((data) =>
     data.viewed.includes(id) ? data : { ...data, viewed: [...data.viewed, id] }), []);
 
-  const saveProfile = useCallback(async (next: Profile) => {
-    try {
-      setProfile(await sendProfile(next));
-      return true;
-    } catch {
-      return false;
-    }
-  }, []);
   const toggleBookmark = useCallback((promptId: string) => {
     const apply = (keep: boolean) => {
       saved.current = keep
@@ -112,10 +98,10 @@ export function LearningProvider({ children, account, practice: initial }: {
 
   return (
     <LearningContext.Provider value={{
-      ...practice, profile, bookmarks, submissions, syncError,
-      saveProfile, toggleBookmark, markViewed, refreshPractice, openPractice, savePractice,
+      ...practice, bookmarks, submissions, syncError,
+      toggleBookmark, markViewed, refreshPractice, openPractice, savePractice,
     }}>
-      <LanguageContext.Provider value={profile.language}>{children}</LanguageContext.Provider>
+      {children}
     </LearningContext.Provider>
   );
 }

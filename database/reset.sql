@@ -22,6 +22,8 @@ DROP TABLE IF EXISTS
   rubric_versions,
   sessions,
   skills,
+  speaking_attempts,
+  speaking_audio,
   submissions,
   users,
   verifications,

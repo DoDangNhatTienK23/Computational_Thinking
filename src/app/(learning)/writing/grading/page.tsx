@@ -26,7 +26,7 @@ function Grading() {
   }, [missing, requested, open, attempt]);
   const done = record?.report ? record.id : "";
   useEffect(() => {
-    if (done) router.replace(`/reports/${done}`);
+    if (done) router.replace(`/writing/history/${done}`);
   }, [done, router]);
 
   if (done || (missing && looked !== requested))
@@ -35,7 +35,7 @@ function Grading() {
   if (!record) return (
     <div className="container page-body">
       <div className="panel">
-        <EmptyState title={t("Không có bài chờ chấm", "No essay awaiting grading")} description={t("Nộp bài từ phòng viết, hoặc xem các bài đã nộp trong lịch sử.", "Submit an essay from the writing room, or check your essay history.")} href="/reports" label={t("Xem lịch sử bài viết", "View essay history")} />
+        <EmptyState title={t("Không có bài chờ chấm", "No essay awaiting grading")} description={t("Nộp bài từ phòng viết, hoặc xem các bài đã nộp trong lịch sử.", "Submit an essay from the writing room, or check your essay history.")} href="/writing/history" label={t("Xem lịch sử bài viết", "View essay history")} />
       </div>
     </div>
   );

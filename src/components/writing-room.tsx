@@ -193,7 +193,7 @@ export function WritingRoom({ session, prompt, onSubmitted, onLeft, onReplaced }
     <div className={`workspace-page ${focused ? "focus-mode" : ""}`}>
       <div className="container workspace-topbar">
         <div className="flex items-center gap-3">
-          <Link href="/library" className="icon-button" aria-label={t("Về thư viện", "Back to library")}>
+          <Link href="/writing/prompts" className="icon-button" aria-label={t("Về thư viện", "Back to library")}>
             <ArrowLeft size={19} />
           </Link>
           <div>
