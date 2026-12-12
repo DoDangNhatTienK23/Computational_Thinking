@@ -205,6 +205,19 @@ $speakingPython = ".\tmp\speaking-ai\.venv\Scripts\python.exe"
 & $speakingPython -m scripts.speaking_asr_benchmark tmp/speaking-ai/manifest.json
 ```
 
+### Nối Speaking với website
+
+Website chỉ lưu bản ghi và xếp hàng chờ. Trên máy đang chạy dịch vụ Speaking ở trên, mở thêm một terminal:
+
+```powershell
+npm.cmd run worker:speaking
+```
+
+Máy đó cần `.env.local` có `DATABASE_URL`, và database đã chạy `database/migrations/001_speaking_attempts.sql`.
+Worker lấy bản ghi đang chờ, gửi cho dịch vụ rồi lưu bản chép lời và điểm. Dịch vụ không có token và chỉ
+nghe trên loopback, nên worker phải chạy cùng máy. Năm đề trên web (`src/data/speaking-prompts.ts`) phải
+khớp `CARDS` trong `scripts/speaking_ai.py`.
+
 ## Google OAuth
 
 Điền cả `GOOGLE_CLIENT_ID` và `GOOGLE_CLIENT_SECRET` trong `.env.local`, dùng OAuth client loại Web application. Trong Google Cloud, Authorized redirect URI phải khớp chính xác với `BETTER_AUTH_URL` cộng `/api/auth/callback/google`. Ví dụ với `BETTER_AUTH_URL=http://localhost:3000`, nhập `http://localhost:3000/api/auth/callback/google`. Google yêu cầu khớp cả giao thức, host, cổng và đường dẫn ([hướng dẫn Google](https://developers.google.com/identity/protocols/oauth2/web-server)). Khởi động lại `npm run dev` sau khi đổi biến môi trường.

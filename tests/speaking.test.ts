@@ -40,8 +40,8 @@ function fakePool(answer: (sql: string, params: unknown[]) => { rows: object[]; 
   return { pool: { connect: async () => client } as unknown as Connectable, calls };
 }
 
-const input = { promptCode: "sp2-place-relax", part: 2, idempotencyKey: "key-12345678", mime: "audio/webm", seconds: 60, data: Buffer.from("abc") };
-const row = { id: "11111111-1111-4111-8111-111111111111", prompt_code: "sp2-place-relax", part: 2, status: "queued", audio_seconds: "60.0", transcript: null, overall_band: null, result_json: null, error_code: null, created_at: "2026-12-10T00:00:00Z" };
+const input = { promptCode: "quiet-place", part: 2, idempotencyKey: "key-12345678", mime: "audio/webm", seconds: 60, data: Buffer.from("abc") };
+const row = { id: "11111111-1111-4111-8111-111111111111", prompt_code: "quiet-place", part: 2, status: "queued", audio_seconds: "60.0", transcript: null, overall_band: null, result_json: null, error_code: null, created_at: "2026-12-10T00:00:00Z" };
 
 test("a new recording is stored with its audio and queued", async () => {
   const { pool, calls } = fakePool((sql) => {

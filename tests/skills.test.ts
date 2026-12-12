@@ -3,8 +3,9 @@ import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { legacyRoutes } from "../src/domain/legacy-routes";
 import {
-  recentActivity, speakingScores, speakingSummary, todaySteps, weakest, writingSummary, type SkillSummary,
+  recentActivity, speakingSummary, todaySteps, weakest, writingSummary, type SkillSummary,
 } from "../src/domain/skills";
+import { speakingScores } from "../src/domain/speaking-result";
 import { suggestPromptCode, type SpeakingAttemptView } from "../src/domain/speaking";
 import type { SubmissionRecord } from "../src/domain/submissions";
 
@@ -16,7 +17,7 @@ const record = (id: string, submittedAt: string, overall: number | null, scores 
   },
 });
 const attempt = (id: string, createdAt: string, extra: Partial<SpeakingAttemptView> = {}): SpeakingAttemptView => ({
-  id, promptCode: "a", part: 2, status: "succeeded", audioSeconds: 90, transcript: "hello", overallBand: 6, result: { scores: { FC: 6, LR: 5, GRA: 6.5, PR: 7 } },
+  id, promptCode: "a", part: 2, status: "succeeded", audioSeconds: 90, transcript: "hello", overallBand: 6, result: { criteria: { fluencyCoherence: { band: 6 }, lexicalResource: { band: 5 }, grammaticalRangeAccuracy: { band: 7 }, pronunciation: { band: null } } },
   errorCode: null, createdAt, ...extra,
 });
 
@@ -42,7 +43,7 @@ test("writing summary counts graded, pending and failed work and reports the lat
 });
 
 test("speaking summary only trusts valid scores from the AI result", () => {
-  assert.deepEqual(speakingScores({ scores: { FC: 6, LR: "x", GRA: 12, PR: Number.NaN } }), { FC: 6 });
+  assert.deepEqual(speakingScores({ criteria: { fluencyCoherence: { band: 6 }, lexicalResource: { band: "x" }, grammaticalRangeAccuracy: { band: 12 }, pronunciation: { band: Number.NaN } } }), { FC: 6 });
   assert.deepEqual(speakingScores(null), {});
   const summary = speakingSummary([
     attempt("1", "2026-12-01T00:00:00Z", { overallBand: 5.5 }),

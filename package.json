@@ -11,6 +11,7 @@
     "ai:serve": "node --env-file=.env.local scripts/start-local-ai.mjs",
     "ai:test": "node scripts/start-local-ai.mjs --test",
     "worker": "tsx --env-file=.env.local worker/index.ts",
+    "worker:speaking": "tsx --env-file=.env.local worker/speaking.ts",
     "db:up": "docker compose --env-file .env.local up -d database"
   },
   "dependencies": {

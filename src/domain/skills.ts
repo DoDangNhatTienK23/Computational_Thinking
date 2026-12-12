@@ -2,6 +2,7 @@
  * Khai báo các kỹ năng của ứng dụng. Trang chung (tổng quan, lộ trình) chỉ đọc bản tóm tắt
  * mà mỗi kỹ năng cung cấp, nên thêm kỹ năng mới không phải sửa các trang chung.
  */
+import { speakingScores } from "./speaking-result";
 import type { SpeakingAttemptView } from "./speaking";
 import type { SubmissionRecord } from "./submissions";
 
@@ -57,6 +58,8 @@ export interface SkillSummary {
   failed: number;
   /** Band ước lượng của bài chấm gần nhất. */
   latestBand: number | null;
+  /** Điểm từng tiêu chí của bài chấm gần nhất, dùng khi kỹ năng chưa có band tổng. */
+  latestScores?: Record<string, number>;
   /** Tiêu chí có điểm thấp nhất trong bài chấm gần nhất. */
   weakestCriterion: string | null;
   /** Điểm theo thời gian, cũ trước, để vẽ biểu đồ chung. */
@@ -98,31 +101,21 @@ export function writingSummary(records: SubmissionRecord[]): SkillSummary {
   return summary;
 }
 
-/** Điểm tiêu chí trong kết quả Speaking; chỉ nhận số hợp lệ, vì kết quả đến từ dịch vụ AI. */
-export function speakingScores(result: unknown): Record<string, number> {
-  const scores = (result as { scores?: Record<string, unknown> } | null)?.scores;
-  if (!scores || typeof scores !== "object") return {};
-  const out: Record<string, number> = {};
-  for (const id of skills.speaking.criteria) {
-    const value = scores[id];
-    if (typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= 9) out[id] = value;
-  }
-  return out;
-}
-
 export function speakingSummary(attempts: SpeakingAttemptView[]): SkillSummary {
   const summary = empty("speaking");
   const graded = attempts
-    .filter((attempt) => attempt.status === "succeeded" && attempt.overallBand !== null)
+    .filter((attempt) => attempt.status === "succeeded")
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   summary.count = graded.length;
   summary.pending = attempts.filter((attempt) => attempt.status === "queued" || attempt.status === "running").length;
   summary.failed = attempts.filter((attempt) => attempt.status === "failed").length;
-  summary.series = graded.map((attempt) => ({ at: attempt.createdAt, band: attempt.overallBand! }));
+  // Dịch vụ Speaking chưa trả band tổng; chỉ vẽ biểu đồ cho bài nào có, không tự tính từ ba tiêu chí.
+  summary.series = graded.flatMap((attempt) => (attempt.overallBand === null ? [] : [{ at: attempt.createdAt, band: attempt.overallBand }]));
   const latest = graded.at(-1);
   if (latest) {
     summary.latestBand = latest.overallBand;
-    summary.weakestCriterion = weakest(speakingScores(latest.result), skills.speaking.criteria);
+    summary.latestScores = speakingScores(latest.result);
+    summary.weakestCriterion = weakest(summary.latestScores, skills.speaking.criteria);
   }
   summary.lastAt = attempts.reduce<string | null>((last, attempt) => !last || attempt.createdAt > last ? attempt.createdAt : last, null);
   return summary;

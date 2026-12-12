@@ -50,7 +50,7 @@ export function SpeakingGuide() {
       <PageIntro
         eyebrow={t("HỌC CÁCH NGHE LẠI BÀI NÓI", "LEARN TO LISTEN BACK TO YOUR SPEAKING")}
         title={t("Bốn tiêu chí của Speaking", "The four Speaking criteria")}
-        description={t("Mỗi tiêu chí là một góc nghe lại bản ghi của bạn. Điểm trong ứng dụng chỉ là ước lượng từ máy, không thay cho giám khảo.", "Each criterion is one way to listen back to your recording. Scores in the app are machine estimates and do not replace an examiner.")}
+        description={t("Mỗi tiêu chí là một góc nghe lại bản ghi của bạn. Điểm trong ứng dụng chỉ là ước lượng từ máy, không thay cho giám khảo. Bản thử nghiệm chưa chấm phát âm (PR) và chưa có band tổng.", "Each criterion is one way to listen back to your recording. Scores in the app are machine estimates and do not replace an examiner. This version does not yet score pronunciation (PR) or give an overall band.")}
       />
       <div className="grid gap-5 mt-6">
         {items.map((item) => (

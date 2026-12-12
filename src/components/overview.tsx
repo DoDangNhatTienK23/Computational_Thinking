@@ -83,7 +83,9 @@ export function Overview({ summaries, activity, now }: { summaries: SkillSummary
               </header>
               {summary.latestBand !== null
                 ? <p className="skill-band">{summary.latestBand.toFixed(1)} <small className="muted">{t("band ước lượng gần nhất", "latest estimated band")}</small></p>
-                : <p className="muted">{t("Chưa có bài nào được chấm.", "Nothing graded yet.")}</p>}
+                : summary.latestScores && Object.keys(summary.latestScores).length
+                  ? <p className="skill-band">{Object.entries(summary.latestScores).map(([id, band]) => `${id} ${band.toFixed(1)}`).join(" · ")} <small className="muted">{t("bài gần nhất, chưa có band tổng", "latest answer, no overall band yet")}</small></p>
+                  : <p className="muted">{t("Chưa có bài nào được chấm.", "Nothing graded yet.")}</p>}
               <p className="muted text-sm">
                 {summary.count} {t(skills[summary.skill].unit.vi, skills[summary.skill].unit.en)} {t("đã có điểm", "graded")}
                 {summary.weakestCriterion && <> · {t("yếu nhất", "weakest")}: {criterion(summary.weakestCriterion)}</>}
@@ -124,7 +126,7 @@ export function Overview({ summaries, activity, now }: { summaries: SkillSummary
               <li key={`${item.skill}-${item.at}-${item.href}`}>
                 <Badge tone="neutral">{name(item.skill)}</Badge>
                 <span>{item.title} · {formatDate(item.at, language)}</span>
-                {item.band !== null ? <Badge tone="green">Band {item.band.toFixed(1)}</Badge> : <Badge tone="amber">{item.status === "failed" ? t("Chấm lỗi", "Failed") : t("Chờ chấm", "Queued")}</Badge>}
+                {item.band !== null ? <Badge tone="green">Band {item.band.toFixed(1)}</Badge> : item.status === "succeeded" ? <Badge tone="green">{t("Đã chấm", "Graded")}</Badge> : <Badge tone="amber">{item.status === "failed" ? t("Chấm lỗi", "Failed") : t("Chờ chấm", "Queued")}</Badge>}
                 <Link className="text-link" href={item.href}>{t("Xem", "View")} <ArrowRight size={14} /></Link>
               </li>
             ))}

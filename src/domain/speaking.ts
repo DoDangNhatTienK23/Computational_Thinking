@@ -2,15 +2,17 @@
 
 export const SPEAKING_PART2_PREP_SECONDS = 60;
 export const SPEAKING_PART2_MAX_SECONDS = 120;
-/** Cho thêm vài giây bù độ trễ ghi âm. */
-export const SPEAKING_UPLOAD_MAX_SECONDS = 130;
+/** Dịch vụ chấm từ chối bản ghi quá 120,25 giây, nên chỉ chừa lề rất nhỏ cho độ trễ ghi âm. */
+export const SPEAKING_UPLOAD_MAX_SECONDS = 120.2;
+/** Giao diện tự dừng trước mốc 2 phút một chút để file không vượt giới hạn của dịch vụ chấm. */
+export const SPEAKING_RECORD_STOP_MS = 119_500;
 export const SPEAKING_MIN_SECONDS = 5;
 /** Hàm serverless của Vercel giới hạn khoảng 4,5 MB mỗi yêu cầu (chưa kiểm tra bản hiện hành), nên chừa lề. */
 export const SPEAKING_MAX_BYTES = 4 * 1024 * 1024;
 export const SPEAKING_MAX_PER_HOUR = 10;
 export const SPEAKING_MAX_STORED = 50;
-/** Trình duyệt khác nhau ghi ra định dạng khác nhau; máy AI sẽ đổi về một chuẩn. */
-export const SPEAKING_MIMES = ["audio/webm", "audio/ogg", "audio/mp4", "audio/mpeg", "audio/wav", "audio/x-wav"] as const;
+/** Các định dạng dịch vụ chấm đọc được (WAV, WebM, MP4). */
+export const SPEAKING_MIMES = ["audio/webm", "audio/mp4", "audio/wav", "audio/x-wav"] as const;
 
 export type SpeakingStatus = "queued" | "running" | "succeeded" | "failed";
 

@@ -93,3 +93,75 @@ export async function deleteAttempt(db: Queryable, userId: string, id: string): 
   const { rowCount } = await db.query("DELETE FROM speaking_attempts WHERE id = $1 AND user_id = $2", [id, userId]);
   return (rowCount ?? 0) > 0;
 }
+
+// ---- Hàng chờ chấm, dùng bởi worker/speaking.ts ----
+
+export const MAX_RETRIES = 3;
+export const RETRY_DELAY_SECONDS = 30;
+export const STALE_SECONDS = 600;
+
+export interface ClaimedAttempt { id: string; promptCode: string; retryCount: number; mime: string; data: Buffer }
+
+/** Đưa lượt chấm bị bỏ dở (worker dừng giữa chừng) về hàng chờ, hoặc đánh lỗi khi đã hết số lần thử. */
+export async function requeueStaleAttempts(db: Queryable) {
+  await db.query(
+    `UPDATE speaking_attempts SET
+        status = CASE WHEN retry_count >= $1 THEN 'failed' ELSE 'queued' END,
+        error_code = CASE WHEN retry_count >= $1 THEN 'timeout' END,
+        finished_at = CASE WHEN retry_count >= $1 THEN now() END,
+        retry_count = LEAST(retry_count + 1, $1)
+      WHERE status = 'running' AND started_at < now() - make_interval(secs => $2::int)`,
+    [MAX_RETRIES, STALE_SECONDS],
+  );
+}
+
+/** Lấy lượt chờ cũ nhất kèm âm thanh. SKIP LOCKED để hai worker không chấm trùng. */
+export async function claimAttempt(pool: Connectable): Promise<ClaimedAttempt | null> {
+  return inTransaction(pool, async (db) => {
+    const { rows } = await db.query(
+      `SELECT a.id, a.prompt_code, a.retry_count, a.audio_mime, d.data
+         FROM speaking_attempts a JOIN speaking_audio d ON d.attempt_id = a.id
+        WHERE a.status = 'queued'
+          AND (a.started_at IS NULL OR a.started_at <= now() - make_interval(secs => a.retry_count * $1::int))
+        ORDER BY a.created_at, a.id LIMIT 1
+        FOR UPDATE OF a SKIP LOCKED`,
+      [RETRY_DELAY_SECONDS],
+    );
+    const row = rows[0];
+    if (!row) return null;
+    await db.query("UPDATE speaking_attempts SET status = 'running', started_at = now() WHERE id = $1", [row.id]);
+    return { id: row.id, promptCode: row.prompt_code, retryCount: row.retry_count, mime: row.audio_mime, data: row.data };
+  });
+}
+
+/** Điều kiện "lượt chấm vẫn thuộc về lần nhận việc này". */
+const OWNED = "id = $1 AND status = 'running' AND retry_count = $2";
+
+/** Lưu bản chép lời và kết quả. Trả false nếu học viên đã xóa bản ghi hoặc lượt đã giao lại. */
+export async function completeAttempt(
+  db: Queryable, run: ClaimedAttempt, output: { transcript: string; result: unknown; model: string; latencyMs: number },
+): Promise<boolean> {
+  const { rowCount } = await db.query(
+    `UPDATE speaking_attempts SET status = 'succeeded', finished_at = now(), error_code = NULL,
+        transcript = $3, result_json = $4::jsonb, model = $5, latency_ms = $6 WHERE ${OWNED}`,
+    [run.id, run.retryCount, output.transcript, JSON.stringify(output.result), output.model, output.latencyMs],
+  );
+  return (rowCount ?? 0) > 0;
+}
+
+export async function failAttempt(
+  db: Queryable, run: ClaimedAttempt, errorCode: string, transient: boolean, latencyMs: number,
+): Promise<"retry" | "failed"> {
+  const retry = transient && run.retryCount < MAX_RETRIES;
+  await db.query(
+    `UPDATE speaking_attempts SET status = $3, error_code = $4, retry_count = $5, latency_ms = $6,
+        finished_at = CASE WHEN $3 = 'failed' THEN now() END WHERE ${OWNED}`,
+    [run.id, run.retryCount, retry ? "queued" : "failed", errorCode, retry ? run.retryCount + 1 : run.retryCount, latencyMs],
+  );
+  return retry ? "retry" : "failed";
+}
+
+/** Trả lượt đang giữ về hàng chờ, không tính là một lần thử (worker dừng, hoặc dịch vụ đang bận). */
+export async function releaseAttempt(db: Queryable, run: ClaimedAttempt) {
+  await db.query(`UPDATE speaking_attempts SET status = 'queued', started_at = NULL WHERE ${OWNED}`, [run.id, run.retryCount]);
+}

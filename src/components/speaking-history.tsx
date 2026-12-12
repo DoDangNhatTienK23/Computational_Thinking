@@ -5,7 +5,8 @@ import Link from "next/link";
 import { useLocale } from "./locale";
 import { Badge, Button } from "./ui";
 import { formatDate, formatTime } from "@/domain/models";
-import { skills, speakingScores } from "@/domain/skills";
+import { criterionNames } from "@/domain/skills";
+import { speakingErrorText, speakingReport } from "@/domain/speaking-result";
 import type { SpeakingAttemptView, SpeakingPrompt } from "@/domain/speaking";
 import { fetchSpeakingAttempts, removeSpeakingAttempt } from "@/services/speaking-api";
 
@@ -64,7 +65,6 @@ export function SpeakingHistory({ prompts }: { prompts: SpeakingPrompt[] }) {
         {!loaded && <p className="muted mt-3">{t("Đang tải…", "Loading…")}</p>}
         {loaded && !attempts.length && <p className="muted mt-3">{t("Chưa có bản ghi nào.", "No recordings yet.")}</p>}
         {attempts.map((item) => {
-          const scores = speakingScores(item.result);
           return (
             <article key={item.id} className="mt-5 border-t pt-4">
               <div className="flex items-center justify-between flex-wrap gap-3">
@@ -72,22 +72,49 @@ export function SpeakingHistory({ prompts }: { prompts: SpeakingPrompt[] }) {
                 <Badge tone={item.status === "succeeded" ? "green" : "amber"}>{t(...statusLabel(item.status))}</Badge>
               </div>
               <audio controls preload="none" src={`/api/speaking/${item.id}/audio`} className="mt-3" />
-              {item.status === "failed" && <p className="inline-warning mt-3" role="alert">{t("Chưa chấm được bản ghi này.", "This recording could not be graded.")}</p>}
+              {item.status === "failed" && <p className="inline-warning mt-3" role="alert">{t(...speakingErrorText(item.errorCode))}</p>}
               {item.transcript && (
                 <details className="mt-3" open={item.status === "succeeded"}>
                   <summary>{t("Bản chép lời", "Transcript")}</summary>
                   <p className="essay-font whitespace-pre-wrap mt-2" lang="en">{item.transcript}</p>
                 </details>
               )}
-              {item.overallBand !== null && (
-                <p className="mt-3"><strong>{t("Band ước lượng", "Estimated band")}: {item.overallBand.toFixed(1)}</strong>
-                  {skills.speaking.criteria.filter((id) => id in scores).map((id) => <span key={id} className="ml-3">{id} {scores[id].toFixed(1)}</span>)}</p>
-              )}
+              {item.status === "succeeded" && <Report result={item.result} />}
               <Button variant="ghost" className="mt-3" disabled={busy} onClick={() => void remove(item.id)}>{t("Xóa bản ghi", "Delete recording")}</Button>
             </article>
           );
         })}
       </section>
+    </div>
+  );
+}
+
+function Report({ result }: { result: unknown }) {
+  const { language, t } = useLocale();
+  const { criteria, metrics } = speakingReport(result);
+  return (
+    <div className="mt-4">
+      {metrics && <p className="muted text-sm">
+        {metrics.wordCount} {t("từ", "words")} · {metrics.wordsPerMinute} {t("từ/phút", "words per minute")} · {metrics.longPauses} {t("lần ngừng từ 1 giây trở lên", "pauses of 1 second or longer")}
+      </p>}
+      {language === "en" && <p className="muted text-sm">{t("", "Feedback is currently written in Vietnamese only.")}</p>}
+      <div className="skill-grid mt-3">
+        {criteria.map((item) => (
+          <section key={item.id} className="panel p-4">
+            <h3>{item.id} · {t(...criterionNames[item.id])}</h3>
+            {item.band === null
+              ? <p className="muted mt-2">{t("Chưa chấm trong bản thử nghiệm này.", "Not assessed in this experimental version.")}</p>
+              : <p className="mt-2"><strong>{t("Band ước lượng", "Estimated band")}: {item.band.toFixed(1)}</strong></p>}
+            {item.feedback && <p className="mt-2" lang="vi">{item.feedback}</p>}
+            {item.nextStep && <p className="mt-2"><strong>{t("Luyện tiếp:", "Next step:")}</strong> <span lang="vi">{item.nextStep}</span></p>}
+            {item.evidence.map((part) => (
+              <blockquote key={part.id} className="muted text-sm mt-2">
+                {formatTime(Math.round(part.startSeconds))}–{formatTime(Math.round(part.endSeconds))}: <span lang="en">“{part.text}”</span>
+              </blockquote>
+            ))}
+          </section>
+        ))}
+      </div>
     </div>
   );
 }

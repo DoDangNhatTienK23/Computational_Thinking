@@ -8,13 +8,13 @@ import { useLocale } from "./locale";
 import { Badge, Button } from "./ui";
 import { formatTime } from "@/domain/models";
 import {
-  SPEAKING_PART2_MAX_SECONDS, SPEAKING_PART2_PREP_SECONDS, suggestPromptCode,
+  SPEAKING_PART2_MAX_SECONDS, SPEAKING_PART2_PREP_SECONDS, SPEAKING_RECORD_STOP_MS, suggestPromptCode,
   type SpeakingAttemptView, type SpeakingPrompt,
 } from "@/domain/speaking";
 import { fetchSpeakingAttempts, sendSpeakingAttempt } from "@/services/speaking-api";
 
 type Phase = "pick" | "prepare" | "recording" | "review";
-const MIME_CHOICES = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg;codecs=opus"];
+const MIME_CHOICES = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4"];
 
 export function SpeakingRoom({ prompts }: { prompts: SpeakingPrompt[] }) {
   const { t } = useLocale();
@@ -86,7 +86,7 @@ export function SpeakingRoom({ prompts }: { prompts: SpeakingPrompt[] }) {
     tick.current = setInterval(() => {
       const elapsed = Math.floor((performance.now() - startedAt.current) / 1000);
       setSeconds(elapsed);
-      if (elapsed >= SPEAKING_PART2_MAX_SECONDS) stopRecording();
+      if (performance.now() - startedAt.current >= SPEAKING_RECORD_STOP_MS) stopRecording();
     }, 250);
   }
   function stopRecording() {

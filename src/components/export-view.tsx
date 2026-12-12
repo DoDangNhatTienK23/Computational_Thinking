@@ -5,7 +5,8 @@ import { useEffect, useState } from "react";
 import { ArrowLeft, Download, Printer } from "lucide-react";
 import { countWords, criteria, criterionIds, paragraphs } from "@/domain/models";
 import { speakingPrompt } from "@/data/speaking-prompts";
-import { skills, speakingScores } from "@/domain/skills";
+import { skills } from "@/domain/skills";
+import { speakingScores } from "@/domain/speaking-result";
 import type { SpeakingAttemptView } from "@/domain/speaking";
 import { fetchSpeakingAttempts } from "@/services/speaking-api";
 import { systemText } from "@/domain/system-text";
@@ -156,9 +157,9 @@ export function ExportView() {
                 <h3>{index + 1}. {speakingPrompt(attempt.promptCode)?.title ?? attempt.promptCode}</h3>
                 <p className="export-meta">{date(attempt.createdAt)} · Part {attempt.part} · {Math.round(attempt.audioSeconds)} {t("giây", "sec")}</p>
                 {attempt.transcript ? paragraphs(attempt.transcript).map((paragraph, i) => <p className="export-essay" key={i}>{paragraph}</p>) : <p>{t("Chưa có bản chép lời.", "No transcript yet.")}</p>}
-                {attempt.overallBand !== null && <table className="export-scores">
+                {Object.keys(scores).length > 0 && <table className="export-scores">
                   <thead><tr><th>{t("Band chung", "Overall")}</th>{skills.speaking.criteria.map((id) => <th key={id}>{id}</th>)}</tr></thead>
-                  <tbody><tr><td>{attempt.overallBand.toFixed(1)}</td>{skills.speaking.criteria.map((id) => <td key={id}>{scores[id]?.toFixed(1) ?? "—"}</td>)}</tr></tbody>
+                  <tbody><tr><td>{attempt.overallBand?.toFixed(1) ?? "—"}</td>{skills.speaking.criteria.map((id) => <td key={id}>{scores[id]?.toFixed(1) ?? "—"}</td>)}</tr></tbody>
                 </table>}
               </section>
             );
