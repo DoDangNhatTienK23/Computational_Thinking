@@ -23,6 +23,16 @@ def silent_wav(seconds):
 
 
 class SpeakingTest(unittest.TestCase):
+    def test_overall_band_waits_for_all_criteria_and_rounds_half_up(self):
+        bands = {name: {"band": 7} for name in ai.Grade.model_fields}
+        bands["fluencyCoherence"]["band"] = 6
+        bands["pronunciation"] = {"band": None}
+        self.assertIsNone(ai.pronunciation.overall_band(bands))
+        bands["pronunciation"]["band"] = 7
+        self.assertEqual(ai.pronunciation.overall_band(bands), 7)
+        bands["pronunciation"]["band"] = 6
+        self.assertEqual(ai.pronunciation.overall_band(bands), 6.5)
+
     def test_transcript_removes_decoder_replacement_markers(self):
         @dataclass
         class Segment:
@@ -43,7 +53,7 @@ class SpeakingTest(unittest.TestCase):
     def test_silence_is_not_sent_to_the_grader(self):
         with patch.object(ai, "grade_answer") as grade:
             with self.assertRaises(ai.SpeakingError) as error:
-                ai.assess(None, ai.CARDS["useful-skill"], silent_wav(8))
+                ai.assess(None, ai.CARDS["useful-skill"], silent_wav(8), None)
             self.assertEqual(error.exception.code, "insufficient_speech")
             grade.assert_not_called()
 

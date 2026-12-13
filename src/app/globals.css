@@ -4824,3 +4824,66 @@ svg {
 .activity-list a {
   margin-left: auto;
 }
+.pronunciation-review { max-width: 74ch; }
+
+.pronunciation-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .4rem;
+  list-style: none;
+  margin: .6rem 0;
+  padding: 0;
+  font-size: .82rem;
+}
+
+.pronunciation-text { margin-block: .45rem; line-height: 1.9; }
+
+.pronunciation-word {
+  display: inline-block;
+  color: var(--ink);
+  padding: 0 .18rem;
+  border-radius: .2rem;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  font: inherit;
+}
+
+.pronunciation-word[data-status="clear"] {
+  background: light-dark(#e2f2e8, #244239);
+  border-bottom-color: light-dark(#26704f, #85c7a5);
+}
+
+.pronunciation-word[data-status="review"] {
+  background: light-dark(#f9ebc4, #42351c);
+  border-bottom: 2px dashed light-dark(#8b6215, #edbf57);
+}
+
+.pronunciation-word[data-status="focus"] {
+  background: light-dark(#fae2df, #4e2a29);
+  border-bottom: 3px double light-dark(#ae3435, #f5928d);
+}
+
+.pronunciation-word[data-status="unscored"] {
+  background: light-dark(#eef0ed, #343a38);
+  border-bottom: 2px dotted light-dark(#626a65, #acb6b1);
+}
+
+.pronunciation-detail {
+  padding: .85rem;
+  border: 1px solid light-dark(#d3ded8, #3e4d46);
+  border-radius: .6rem;
+}
+
+.pronunciation-input {
+  display: block;
+  width: 100%;
+  margin-top: .3rem;
+  padding: .45rem .6rem;
+  border: 1px solid light-dark(#b6c6bf, #61756b);
+  border-radius: .4rem;
+  color: var(--ink);
+  background: transparent;
+}
+
+.pronunciation-upload { display: grid; align-content: center; max-width: 100%; }
+.pronunciation-upload input { max-width: 100%; }

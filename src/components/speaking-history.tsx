@@ -1,21 +1,22 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import Link from "next/link";
 import { useLocale } from "./locale";
 import { Badge, Button } from "./ui";
 import { formatDate, formatTime } from "@/domain/models";
 import { criterionNames } from "@/domain/skills";
-import { speakingErrorText, speakingReport } from "@/domain/speaking-result";
+import { speakingErrorText, speakingPronunciation, speakingReport } from "@/domain/speaking-result";
 import type { SpeakingAttemptView, SpeakingPrompt } from "@/domain/speaking";
 import { removeSpeakingAttempt } from "@/services/speaking-api";
 import { useSpeakingAttempts } from "./use-speaking-attempts";
+import { clearPronunciationProgress, SpeakingPronunciation } from "./speaking-pronunciation";
 
 const statusLabel = (status: SpeakingAttemptView["status"]): [string, string] =>
   status === "succeeded" ? ["Đã chấm", "Graded"] : status === "failed" ? ["Chấm lỗi", "Failed"] : status === "running" ? ["Đang chấm", "Grading"] : ["Chờ chấm", "Queued"];
 
 /** Lịch sử bản ghi Speaking: trạng thái chấm, nghe lại, bản chép lời, điểm và xóa. */
-export function SpeakingHistory({ prompts }: { prompts: SpeakingPrompt[] }) {
+export function SpeakingHistory({ prompts, practiceEnabled }: { prompts: SpeakingPrompt[]; practiceEnabled: boolean }) {
   const { language, t } = useLocale();
   const { attempts, setAttempts, loaded } = useSpeakingAttempts();
   const [busy, setBusy] = useState(false);
@@ -26,6 +27,7 @@ export function SpeakingHistory({ prompts }: { prompts: SpeakingPrompt[] }) {
     setError("");
     try {
       await removeSpeakingAttempt(id);
+      clearPronunciationProgress(id);
       setAttempts((current) => current.filter((item) => item.id !== id));
     } catch (problem) {
       setError(problem instanceof Error ? problem.message : "");
@@ -55,15 +57,8 @@ export function SpeakingHistory({ prompts }: { prompts: SpeakingPrompt[] }) {
                 <span>{title(item.promptCode)} · {formatDate(item.createdAt, language)} · {formatTime(Math.round(item.audioSeconds))}</span>
                 <Badge tone={item.status === "succeeded" ? "green" : "amber"}>{t(...statusLabel(item.status))}</Badge>
               </div>
-              <audio controls preload="none" src={`/api/speaking/${item.id}/audio`} className="mt-3" />
               {item.status === "failed" && <p className="inline-warning mt-3" role="alert">{t(...speakingErrorText(item.errorCode))}</p>}
-              {item.transcript && (
-                <details className="mt-3" open={item.status === "succeeded"}>
-                  <summary>{t("Bản chép lời", "Transcript")}</summary>
-                  <p className="essay-font whitespace-pre-wrap mt-2" lang="en">{item.transcript}</p>
-                </details>
-              )}
-              {item.status === "succeeded" && <Report result={item.result} />}
+              <RecordingResult item={item} practiceEnabled={practiceEnabled} />
               <Button variant="ghost" className="mt-3" disabled={busy} onClick={() => void remove(item.id)}>{t("Xóa bản ghi", "Delete recording")}</Button>
             </article>
           );
@@ -73,11 +68,28 @@ export function SpeakingHistory({ prompts }: { prompts: SpeakingPrompt[] }) {
   );
 }
 
-function Report({ result }: { result: unknown }) {
+function RecordingResult({ item, practiceEnabled }: { item: SpeakingAttemptView; practiceEnabled: boolean }) {
+  const { t } = useLocale();
+  const audio = useRef<HTMLAudioElement>(null);
+  const segments = speakingPronunciation(item.result);
+  const hasWords = segments.some((segment) => segment.words.length > 0);
+  return <>
+    <audio ref={audio} controls preload="none" src={`/api/speaking/${item.id}/audio`} className="mt-3" />
+    {hasWords ? <SpeakingPronunciation id={item.id} audio={audio} segments={segments} practiceEnabled={practiceEnabled} />
+      : item.transcript && <details className="mt-3" open={item.status === "succeeded"}>
+          <summary>{t("Bản chép lời", "Transcript")}</summary>
+          <p className="essay-font whitespace-pre-wrap mt-2" lang="en">{item.transcript}</p>
+        </details>}
+    {item.status === "succeeded" && <Report result={item.result} overallBand={item.overallBand} hasWords={hasWords} />}
+  </>;
+}
+
+function Report({ result, overallBand, hasWords }: { result: unknown; overallBand: number | null; hasWords: boolean }) {
   const { language, t } = useLocale();
   const { criteria, metrics } = speakingReport(result);
   return (
     <div className="mt-4">
+      {overallBand !== null && <p><strong>{t("Band ước lượng Part 2", "Estimated Part 2 band")} · {overallBand.toFixed(1)}</strong></p>}
       {metrics && <p className="muted text-sm">
         {metrics.wordCount} {t("từ", "words")} · {metrics.wordsPerMinute} {t("từ/phút", "words per minute")} · {metrics.longPauses} {t("lần ngừng từ 1 giây trở lên", "pauses of 1 second or longer")}
       </p>}
@@ -87,7 +99,9 @@ function Report({ result }: { result: unknown }) {
           <section key={item.id} className="panel p-4">
             <h3>{item.id} · {t(...criterionNames[item.id])}</h3>
             {item.band === null
-              ? <p className="muted mt-2">{t("Chưa chấm trong bản thử nghiệm này.", "Not assessed in this experimental version.")}</p>
+              ? <p className="muted mt-2">{item.id === "PR" && hasWords
+                ? t("Xem góp ý theo từ ở bản ghi gốc. Band phát âm đang chờ hiệu chuẩn.", "See word feedback on your original recording. The pronunciation band is awaiting calibration.")
+                : t("Chưa chấm trong bản thử nghiệm này.", "Not assessed in this experimental version.")}</p>
               : <p className="mt-2"><strong>{t("Band ước lượng", "Estimated band")}: {item.band.toFixed(1)}</strong></p>}
             {item.feedback && <p className="mt-2" lang="vi">{item.feedback}</p>}
             {item.nextStep && <p className="mt-2"><strong>{t("Luyện tiếp:", "Next step:")}</strong> <span lang="vi">{item.nextStep}</span></p>}
