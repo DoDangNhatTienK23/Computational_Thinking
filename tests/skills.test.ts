@@ -1,9 +1,10 @@
+import type { ListeningFullTestAttempt } from "../src/domain/listening";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { legacyRoutes } from "../src/domain/legacy-routes";
 import {
-  recentActivity, speakingSummary, todaySteps, weakest, writingSummary, type SkillSummary,
+  listeningSummary, recentActivity, speakingSummary, todaySteps, weakest, writingSummary, type SkillSummary,
 } from "../src/domain/skills";
 import { speakingScores } from "../src/domain/speaking-result";
 import { suggestPromptCode, type SpeakingAttemptView } from "../src/domain/speaking";
@@ -111,3 +112,28 @@ test("every legacy address redirects to a page that exists", () => {
   const sources = legacyRoutes.map((route) => route.source);
   assert.equal(new Set(sources).size, sources.length);
 });
+
+test("listening gives a band only for full tests and points at the weakest part", () => {
+  const listening = (completedAt: string, totalQuestions: number, parts: [1 | 2 | 3 | 4, number][]): ListeningFullTestAttempt => ({
+    id: completedAt, testId: "full-test-1", mode: "exam", isFullTest: totalQuestions === 40, answers: {},
+    totalCorrect: 7, totalQuestions, accuracyPct: 70, estimatedBand: 6.5, elapsedSeconds: 60, completedAt,
+    partScores: parts.map(([part, accuracyPct]) => ({
+      part, exerciseId: "x", title: "x", titleEn: "x", startNumber: 1, endNumber: 10, correctCount: 1, totalCount: 10, accuracyPct,
+    })),
+  });
+  const full = listening("2026-12-10T00:00:00Z", 40, [[1, 90], [2, 80], [3, 60], [4, 70]]);
+  const practice = listening("2026-12-12T00:00:00Z", 10, [[2, 70]]);
+  const summary = listeningSummary([practice, full]);
+  assert.equal(summary.count, 2);
+  assert.equal(summary.latestBand, 6.5);
+  assert.equal(summary.series.length, 1);
+  assert.equal(summary.latestResult, "7/10");
+  assert.equal(summary.weakestCriterion, "P2");
+  assert.equal(listeningSummary([listening("2026-12-12T00:00:00Z", 10, [[1, 100]])]).weakestCriterion, null);
+
+  const items = recentActivity([], [], { writing: (code) => code, speaking: (code) => code, listening: () => "Đề 1" }, 6, [practice, full]);
+  assert.deepEqual(items.map((item) => [item.skill, item.title, item.band, item.score]), [
+    ["listening", "Đề 1", null, "7/10"], ["listening", "Đề 1", 6.5, "7/40"],
+  ]);
+});
+
