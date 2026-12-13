@@ -4780,6 +4780,7 @@ svg {
   color: #fff;
 }
 .listening-player {
+  position: relative;
   padding: 20px 24px;
   margin-bottom: 24px;
 }
@@ -5591,6 +5592,19 @@ svg {
 .listening-full-list .listening-full-banner {
   margin-bottom: 0;
 }
+.listening-yt-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.listening-yt-hidden-host {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  opacity: 0;
+  pointer-events: none;
+}
 .listening-yt-bar {
   display: flex;
   align-items: center;
@@ -5609,9 +5623,11 @@ svg {
   background: #000;
   transition: width 0.2s, height 0.2s;
 }
-.listening-yt-frame-wrap.is-compact {
-  width: 220px;
-  height: 124px;
+.listening-yt-frame-wrap.is-hidden {
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
 }
 .listening-yt-frame-wrap.is-expanded {
   width: min(520px, 100%);

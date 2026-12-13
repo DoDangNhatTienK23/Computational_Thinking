@@ -23,6 +23,15 @@ import {
   type ListeningQuestion,
   type TranscriptSegment,
 } from "../src/domain/listening";
+import {
+  deleteListeningDraft,
+  isMissingListeningTableError,
+  loadListeningData,
+  saveListeningDraft,
+  submitListeningAttempt,
+} from "../src/server/repositories/listening";
+import type { PoolClient } from "pg";
+import type { Connectable, Queryable } from "../src/server/repositories/queryable";
 
 test("answer normalization handles case, punctuation, UK/US spellings and number words", () => {
   assert.equal(normalizeListeningAnswer("  Henderson. "), "henderson");
@@ -343,4 +352,126 @@ test("Study4 practice subset preserves global question numbers (11–20, 31–40
   assert.equal(matchingRow.incorrectCount, 1);
   assert.equal(matchingRow.skippedCount, 3);
   assert.equal(matchingRow.chips[0].globalNumber, 11);
+});
+
+test("listening repository degrades gracefully when migration 001 has not been applied (42P01)", async () => {
+  const missingTableError = Object.assign(new Error('relation "listening_drafts" does not exist'), {
+    code: "42P01",
+  });
+  assert.equal(isMissingListeningTableError(missingTableError), true);
+
+  const failingDb: Queryable = {
+    query: async () => {
+      throw missingTableError;
+    },
+  };
+  const failingPool: Connectable = {
+    connect: async () =>
+      ({
+        query: async (sql: string) => {
+          if (/^(BEGIN|COMMIT|ROLLBACK)$/i.test(sql.trim())) return { rows: [], rowCount: 0 };
+          throw missingTableError;
+        },
+        release: () => {},
+      }) as unknown as PoolClient,
+  };
+
+  const loaded = await loadListeningData(failingDb, "user-1");
+  assert.deepEqual(loaded, { persisted: false, drafts: {}, attempts: [] });
+
+  const saved = await saveListeningDraft(failingDb, "user-1", "ielts-2026-12-12", {
+    answers: { "yt26-q1": "police officer" },
+    flaggedIds: [],
+    activePartIndex: 0,
+    mode: "exam",
+    layout: "v2",
+    selectedParts: [1, 2, 3, 4],
+    timeLimitMinutes: 40,
+    elapsedSeconds: 12,
+    notes: "",
+  });
+  assert.deepEqual(saved, { type: "unmigrated" });
+
+  const deleted = await deleteListeningDraft(failingDb, "user-1", "ielts-2026-12-12");
+  assert.deepEqual(deleted, { persisted: false });
+
+  const submitted = await submitListeningAttempt(failingPool, "user-1", {
+    testId: "ielts-2026-12-12",
+    mode: "exam",
+    selectedParts: [1, 2, 3, 4],
+    answers: { "yt26-q1": "police officer" },
+    elapsedSeconds: 45,
+  });
+  assert.deepEqual(submitted, { type: "unmigrated" });
+});
+
+test("listening repository grades submissions server-side, clears draft and logs learning_events", async () => {
+  const executedSql: string[] = [];
+  let insertedParams: unknown[] = [];
+
+  const mockClient = {
+    query: async (sql: string, params?: unknown[]) => {
+      executedSql.push(sql.trim().split(/\s+/)[0].toUpperCase());
+      if (sql.includes("INSERT INTO listening_attempts")) {
+        insertedParams = params ?? [];
+        return {
+          rows: [
+            {
+              id: "11111111-1111-1111-1111-111111111111",
+              test_id: params?.[1],
+              mode: params?.[2],
+              is_full_test: params?.[3],
+              total_correct: params?.[4],
+              total_questions: params?.[5],
+              accuracy_pct: params?.[6],
+              estimated_band: params?.[7],
+              elapsed_seconds: params?.[8],
+              answers_json: JSON.parse(String(params?.[9] ?? "{}")),
+              part_scores_json: JSON.parse(String(params?.[10] ?? "[]")),
+              completed_at: new Date("2026-12-13T09:00:00.000Z"),
+            },
+          ],
+          rowCount: 1,
+        };
+      }
+      return { rows: [], rowCount: 1 };
+    },
+    release: () => {},
+  };
+
+  const mockPool: Connectable = {
+    connect: async () => mockClient as unknown as PoolClient,
+  };
+
+  // Unknown test returns not_found before touching DB
+  const missing = await submitListeningAttempt(mockPool, "user-1", {
+    testId: "does-not-exist",
+    mode: "exam",
+    selectedParts: [1, 2, 3, 4],
+    answers: {},
+    elapsedSeconds: 0,
+  });
+  assert.deepEqual(missing, { type: "not_found" });
+  assert.equal(executedSql.length, 0);
+
+  // Valid submission grades server-side in transaction, deletes draft and writes learning_events
+  const res = await submitListeningAttempt(mockPool, "user-1", {
+    testId: "ielts-2026-12-12",
+    mode: "practice",
+    selectedParts: [1],
+    answers: {
+      "yt26-q1": "police officer",
+      "yt26-q2": "law",
+      "yt26-q5": "E",
+      "yt26-q6": "A",
+      "yt26-q7": "C",
+    },
+    elapsedSeconds: 180,
+  });
+  assert.equal(res.type, "ok");
+  assert.equal(res.attempt.totalCorrect, 5);
+  assert.equal(res.attempt.totalQuestions, 10);
+  assert.equal(res.attempt.isFullTest, false);
+  assert.equal(insertedParams[4], 5);
+  assert.deepEqual(executedSql, ["BEGIN", "INSERT", "DELETE", "INSERT", "COMMIT"]);
 });

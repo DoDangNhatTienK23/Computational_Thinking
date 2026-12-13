@@ -125,6 +125,17 @@ export function ListeningPlayer({
         </div>
 
         <div className="flex items-center flex-wrap gap-2">
+          {isYouTube && exercise.youtubeVideoId && (
+            <button
+              type="button"
+              className="listening-speed-btn listening-yt-toggle-btn"
+              aria-expanded={showVideo}
+              onClick={() => setShowVideo((v) => !v)}
+            >
+              {showVideo ? <EyeOff size={13} /> : <Eye size={13} />}
+              {showVideo ? t("Ẩn video", "Hide video") : t("Hiện video", "Show video")}
+            </button>
+          )}
           {exercise.youtubeVideoId && (
             <button
               type="button"
@@ -154,32 +165,35 @@ export function ListeningPlayer({
         </div>
       </div>
 
-      {/* Nhúng trình phát YouTube gọn nhẹ (giữ iframe sống để YouTube IFrame API phát ổn định) */}
+      {/* Giữ iframe YouTube luôn gắn ẩn 1×1px khi mặc định để phát audio gốc mượt mà; bật Hiện video sẽ mở rộng ngay mà không ngắt tiếng */}
       {isYouTube && exercise.youtubeVideoId && (
-        <div className="listening-yt-bar">
-          <div className={`listening-yt-frame-wrap ${showVideo ? "is-expanded" : "is-compact"}`}>
+        <div
+          className={showVideo ? "listening-yt-bar" : "listening-yt-hidden-host"}
+          aria-hidden={!showVideo}
+        >
+          <div className={`listening-yt-frame-wrap ${showVideo ? "is-expanded" : "is-hidden"}`}>
             <div ref={audio.youtubeContainerRef} className="listening-yt-mount" />
           </div>
-          <div className="listening-yt-links">
-            <button
-              type="button"
-              className="text-link text-xs"
-              onClick={() => setShowVideo((v) => !v)}
-              aria-expanded={showVideo}
-            >
-              {showVideo ? <EyeOff size={14} /> : <Eye size={14} />}
-              {showVideo ? t("Thu gọn video", "Compact video") : t("Hiện video gốc", "Show video")}
-            </button>
-            <a
-              href={`https://www.youtube.com/watch?v=${exercise.youtubeVideoId}&t=${Math.floor(partStart)}s`}
-              target="_blank"
-              rel="noreferrer"
-              className="text-link text-xs"
-            >
-              <ExternalLink size={13} />
-              {t("Mở trên YouTube", "Open on YouTube")}
-            </a>
-          </div>
+          {showVideo && (
+            <div className="listening-yt-links">
+              <button
+                type="button"
+                className="text-link text-xs"
+                onClick={() => setShowVideo(false)}
+              >
+                <EyeOff size={14} /> {t("Ẩn video", "Hide video")}
+              </button>
+              <a
+                href={`https://www.youtube.com/watch?v=${exercise.youtubeVideoId}&t=${Math.floor(partStart)}s`}
+                target="_blank"
+                rel="noreferrer"
+                className="text-link text-xs"
+              >
+                <ExternalLink size={13} />
+                {t("Mở trên YouTube", "Open on YouTube")}
+              </a>
+            </div>
+          )}
         </div>
       )}
 

@@ -847,6 +847,42 @@ export function evaluateListeningSession(
   };
 }
 
+export const listeningDataResponseSchema = z.object({
+  persisted: z.boolean(),
+  drafts: z.record(z.string(), listeningFullTestDraftSchema),
+  attempts: z.array(listeningFullTestAttemptSchema),
+});
+export type ListeningDataResponse = z.infer<typeof listeningDataResponseSchema>;
+
+export const listeningDraftInputSchema = z.object({
+  answers: z.record(z.string().max(80), z.string().max(200)),
+  flaggedIds: z.array(z.string().max(80)).max(60),
+  activePartIndex: z.number().int().min(0).max(3),
+  mode: z.enum(listeningModes),
+  layout: z.enum(listeningLayouts).default("v2"),
+  selectedParts: z
+    .array(z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4)]))
+    .min(1)
+    .max(4)
+    .default([1, 2, 3, 4]),
+  timeLimitMinutes: z.number().int().min(1).max(120).nullable().default(null),
+  elapsedSeconds: z.number().int().min(0).max(86400).default(0),
+  notes: z.string().max(10000).default(""),
+});
+export type ListeningDraftInput = z.infer<typeof listeningDraftInputSchema>;
+
+export const submitListeningAttemptInputSchema = z.object({
+  testId: z.string().min(1).max(100),
+  mode: z.enum(listeningModes),
+  selectedParts: z
+    .array(z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4)]))
+    .min(1)
+    .max(4),
+  answers: z.record(z.string().max(80), z.string().max(200)),
+  elapsedSeconds: z.number().int().min(0).max(86400).default(0),
+});
+export type SubmitListeningAttemptInput = z.infer<typeof submitListeningAttemptInputSchema>;
+
 export interface DiagnosticQuestionChip {
   globalNumber: number;
   partIndex: number;

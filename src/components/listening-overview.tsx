@@ -9,6 +9,7 @@ import {
   Award,
   CheckCircle2,
   Clock3,
+  Cloud,
   Headphones,
   History,
   Layers,
@@ -31,9 +32,15 @@ import {
   type ListeningPart,
 } from "@/domain/listening";
 import {
+  deleteRemoteListeningDraft,
+  fetchListeningData,
+} from "@/services/listening-api";
+import {
   clearFullTestDraft,
   readFullTestAttempts,
   readFullTestDraft,
+  saveFullTestAttempt,
+  writeFullTestDraft,
 } from "@/services/listening-storage";
 import { useLocale } from "./locale";
 import { Badge, Button } from "./ui";
@@ -60,15 +67,46 @@ export function ListeningOverview({ userId }: { userId: string }) {
 
   const [allAttempts, setAllAttempts] = useState<ListeningFullTestAttempt[]>([]);
   const [drafts, setDrafts] = useState<Record<string, ListeningFullTestDraft>>({});
+  const [cloudSynced, setCloudSynced] = useState(false);
 
   useEffect(() => {
-    setAllAttempts(readFullTestAttempts(userId));
-    const map: Record<string, ListeningFullTestDraft> = {};
+    const localAttempts = readFullTestAttempts(userId);
+    setAllAttempts(localAttempts);
+    const localDrafts: Record<string, ListeningFullTestDraft> = {};
     for (const ft of listeningFullTests) {
       const draft = readFullTestDraft(userId, ft.id);
-      if (draft) map[ft.id] = draft;
+      if (draft) localDrafts[ft.id] = draft;
     }
-    setDrafts(map);
+    setDrafts(localDrafts);
+
+    let active = true;
+    fetchListeningData()
+      .then((remote) => {
+        if (!active || !remote.persisted) return;
+        setCloudSynced(true);
+        setAllAttempts(remote.attempts);
+        // Cập nhật bộ đệm local với dữ liệu tài khoản từ PostgreSQL.
+        for (const attempt of [...remote.attempts].reverse()) {
+          saveFullTestAttempt(userId, attempt);
+        }
+        const mergedDrafts: Record<string, ListeningFullTestDraft> = { ...remote.drafts };
+        for (const [tId, localDraft] of Object.entries(localDrafts)) {
+          const remoteDraft = mergedDrafts[tId];
+          if (!remoteDraft || localDraft.updatedAt > remoteDraft.updatedAt) {
+            mergedDrafts[tId] = localDraft;
+          }
+        }
+        for (const [tId, draft] of Object.entries(mergedDrafts)) {
+          writeFullTestDraft(userId, tId, draft);
+        }
+        setDrafts(mergedDrafts);
+      })
+      .catch(() => {
+        /* Ngoại tuyến hoặc bảng chưa migration: tiếp tục dùng localStorage. */
+      });
+    return () => {
+      active = false;
+    };
   }, [userId]);
 
   const activeTest = useMemo(
@@ -154,6 +192,7 @@ export function ListeningOverview({ userId }: { userId: string }) {
 
   function discardDraft() {
     clearFullTestDraft(userId, activeTest.id);
+    void deleteRemoteListeningDraft(activeTest.id).catch(() => {});
     setDrafts((prev) => {
       const next = { ...prev };
       delete next[activeTest.id];
@@ -250,11 +289,21 @@ export function ListeningOverview({ userId }: { userId: string }) {
             <p>
               <Layers size={15} />
               <span>
-                {t(
-                  `Bạn đã hoàn thành ${testAttempts.length} lượt trên trình duyệt này`,
-                  `You have completed ${testAttempts.length} ${testAttempts.length === 1 ? "attempt" : "attempts"} in this browser`,
-                )}
+                {cloudSynced
+                  ? t(
+                      `Bạn đã hoàn thành ${testAttempts.length} lượt · Đã đồng bộ tài khoản`,
+                      `You have completed ${testAttempts.length} ${testAttempts.length === 1 ? "attempt" : "attempts"} · Synced to your account`,
+                    )
+                  : t(
+                      `Bạn đã hoàn thành ${testAttempts.length} lượt trên trình duyệt này`,
+                      `You have completed ${testAttempts.length} ${testAttempts.length === 1 ? "attempt" : "attempts"} in this browser`,
+                    )}
               </span>
+              {cloudSynced && (
+                <Badge tone="green">
+                  <Cloud size={11} /> PostgreSQL
+                </Badge>
+              )}
             </p>
           </div>
 

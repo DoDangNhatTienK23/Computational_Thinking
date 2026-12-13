@@ -35,6 +35,12 @@ import {
   type ListeningMode,
   type ListeningPart,
 } from "@/domain/listening";
+import {
+  deleteRemoteListeningDraft,
+  fetchListeningData,
+  postListeningAttempt,
+  syncListeningDraft,
+} from "@/services/listening-api";
 import { useListeningAudio } from "@/services/listening-audio";
 import {
   clearFullTestDraft,
@@ -119,6 +125,18 @@ export function ListeningFullTestSession({
   const [timeUpNotice, setTimeUpNotice] = useState(false);
 
   const pendingScrollIdRef = useRef<string | null>(null);
+  const remoteTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const latestPayloadRef = useRef<{
+    answers: Record<string, string>;
+    flaggedIds: string[];
+    activePartIndex: number;
+    mode: ListeningMode;
+    layout: ListeningLayout;
+    selectedParts: ListeningPart[];
+    timeLimitMinutes: number | null;
+    elapsedSeconds: number;
+    notes: string;
+  } | null>(null);
 
   const sessionData = useMemo(
     () => buildSelectedTestQuestions(allParts, selectedPartNumbers),
@@ -141,27 +159,61 @@ export function ListeningFullTestSession({
 
   const audio = useListeningAudio(activePart);
 
-  // Khôi phục bản nháp từ localStorage (trừ khi người học bấm bắt đầu lượt mới).
+  // Khôi phục bản nháp từ localStorage và đồng bộ bản mới hơn từ PostgreSQL nếu có.
   useEffect(() => {
     if (startFresh) {
       clearFullTestDraft(userId, test.id);
+      void deleteRemoteListeningDraft(test.id).catch(() => {});
       setHydrated(true);
       return;
     }
-    const draft = readFullTestDraft(userId, test.id);
-    if (draft) {
-      setAnswers(draft.answers);
-      setFlaggedIds(draft.flaggedIds);
-      setMode(draft.mode);
-      if (draft.layout) setLayout(draft.layout);
-      if (draft.selectedParts?.length) setSelectedPartNumbers(draft.selectedParts);
-      if (draft.timeLimitMinutes !== undefined) setTimeLimitMinutes(draft.timeLimitMinutes);
-      if (draft.elapsedSeconds !== undefined) setElapsedSeconds(draft.elapsedSeconds);
-      if (draft.notes !== undefined) setNotes(draft.notes);
-      setActivePartIndex(draft.activePartIndex);
+    const localDraft = readFullTestDraft(userId, test.id);
+    if (localDraft) {
+      setAnswers(localDraft.answers);
+      setFlaggedIds(localDraft.flaggedIds);
+      setMode(localDraft.mode);
+      if (localDraft.layout) setLayout(localDraft.layout);
+      if (localDraft.selectedParts?.length) setSelectedPartNumbers(localDraft.selectedParts);
+      if (localDraft.timeLimitMinutes !== undefined) setTimeLimitMinutes(localDraft.timeLimitMinutes);
+      if (localDraft.elapsedSeconds !== undefined) setElapsedSeconds(localDraft.elapsedSeconds);
+      if (localDraft.notes !== undefined) setNotes(localDraft.notes);
+      setActivePartIndex(localDraft.activePartIndex);
       setSoundCheckDone(true);
     }
-    setHydrated(true);
+
+    let active = true;
+    fetchListeningData()
+      .then((remote) => {
+        if (!active || !remote.persisted) return;
+        const remoteDraft = remote.drafts[test.id];
+        if (remoteDraft && (!localDraft || remoteDraft.updatedAt > localDraft.updatedAt)) {
+          setAnswers(remoteDraft.answers);
+          setFlaggedIds(remoteDraft.flaggedIds);
+          setMode(remoteDraft.mode);
+          if (remoteDraft.layout) setLayout(remoteDraft.layout);
+          if (remoteDraft.selectedParts?.length) setSelectedPartNumbers(remoteDraft.selectedParts);
+          if (remoteDraft.timeLimitMinutes !== undefined) {
+            setTimeLimitMinutes(remoteDraft.timeLimitMinutes);
+          }
+          if (remoteDraft.elapsedSeconds !== undefined) {
+            setElapsedSeconds(remoteDraft.elapsedSeconds);
+          }
+          if (remoteDraft.notes !== undefined) setNotes(remoteDraft.notes);
+          setActivePartIndex(remoteDraft.activePartIndex);
+          setSoundCheckDone(true);
+          writeFullTestDraft(userId, test.id, remoteDraft);
+        }
+      })
+      .catch(() => {
+        /* Ngoại tuyến hoặc chưa migration: tiếp tục dùng bản local. */
+      })
+      .finally(() => {
+        if (active) setHydrated(true);
+      });
+
+    return () => {
+      active = false;
+    };
   }, [userId, test.id, startFresh]);
 
   // Đồng hồ đếm ngược / đếm thời gian làm bài.
@@ -184,7 +236,7 @@ export function ListeningFullTestSession({
     }
   }, [timeLimitMinutes, elapsedSeconds, phase, soundCheckDone, timeUpNotice, audio]);
 
-  // Ghi đồng bộ nháp xuống localStorage (đảm bảo luôn lưu khi chuyển Part hoặc sửa câu trả lời).
+  // Ghi đồng bộ nháp xuống localStorage và đồng bộ lên PostgreSQL (debounce khi gõ, gửi ngay khi chuyển Part).
   const persistDraft = useCallback(
     (
       nextAnswers: Record<string, string>,
@@ -193,10 +245,11 @@ export function ListeningFullTestSession({
       nextMode: ListeningMode,
       nextLayout: ListeningLayout,
       nextNotes: string,
+      immediateRemote = false,
     ) => {
       if (onlyQuestionIds) return; // Chế độ làm lại câu sai không ghi đè nháp chính.
       const now = new Date();
-      writeFullTestDraft(userId, test.id, {
+      const payload = {
         answers: nextAnswers,
         flaggedIds: nextFlagged,
         activePartIndex: nextPartIndex,
@@ -206,6 +259,10 @@ export function ListeningFullTestSession({
         timeLimitMinutes,
         elapsedSeconds,
         notes: nextNotes,
+      };
+      latestPayloadRef.current = payload;
+      writeFullTestDraft(userId, test.id, {
+        ...payload,
         updatedAt: now.toISOString(),
       });
       setSavedNotice(
@@ -215,6 +272,16 @@ export function ListeningFullTestSession({
           second: "2-digit",
         }),
       );
+
+      clearTimeout(remoteTimerRef.current);
+      if (immediateRemote) {
+        void syncListeningDraft(test.id, payload, true).catch(() => {});
+      } else {
+        remoteTimerRef.current = setTimeout(() => {
+          const latest = latestPayloadRef.current;
+          if (latest) void syncListeningDraft(test.id, latest).catch(() => {});
+        }, 1200);
+      }
     },
     [
       onlyQuestionIds,
@@ -231,6 +298,13 @@ export function ListeningFullTestSession({
     if (!hydrated || phase === "graded") return;
     persistDraft(answers, flaggedIds, safePartIndex, mode, layout, notes);
   }, [hydrated, phase, answers, flaggedIds, safePartIndex, mode, layout, notes, persistDraft]);
+
+  // Dọn timer và gửi bản nháp cuối khi rời trang.
+  useEffect(() => {
+    return () => {
+      clearTimeout(remoteTimerRef.current);
+    };
+  }, []);
 
   // Tự mở transcript nếu trình duyệt không hỗ trợ audio.
   useEffect(() => {
@@ -266,7 +340,7 @@ export function ListeningFullTestSession({
   function switchPart(nextIndex: number) {
     const clamped = Math.max(0, Math.min(nextIndex, parts.length - 1));
     if (phase !== "graded") {
-      persistDraft(answers, flaggedIds, clamped, mode, layout, notes);
+      persistDraft(answers, flaggedIds, clamped, mode, layout, notes, true);
     }
     if (clamped !== safePartIndex) {
       audio.stop();
@@ -306,14 +380,14 @@ export function ListeningFullTestSession({
   function handleExit() {
     audio.stop();
     if (phase !== "graded") {
-      persistDraft(answers, flaggedIds, safePartIndex, mode, layout, notes);
+      persistDraft(answers, flaggedIds, safePartIndex, mode, layout, notes, true);
     }
     router.push("/listening");
   }
 
   function openPreSubmitReview() {
     audio.stop();
-    persistDraft(answers, flaggedIds, safePartIndex, mode, layout, notes);
+    persistDraft(answers, flaggedIds, safePartIndex, mode, layout, notes, true);
     setReviewFilter("all");
     setPhase("review");
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -321,6 +395,7 @@ export function ListeningFullTestSession({
 
   function submitSession() {
     audio.stop();
+    clearTimeout(remoteTimerRef.current);
     const result = evaluateListeningSession(test, allParts, selectedPartNumbers, answers);
     setEvaluation(result);
     setPhase("graded");
@@ -330,7 +405,7 @@ export function ListeningFullTestSession({
     setOnlyQuestionIds(null);
     clearFullTestDraft(userId, test.id);
 
-    const attempt: ListeningFullTestAttempt = {
+    const localAttempt: ListeningFullTestAttempt = {
       id: `${test.id}-${Date.now()}`,
       testId: test.id,
       mode,
@@ -344,7 +419,20 @@ export function ListeningFullTestSession({
       partScores: result.partScores,
       completedAt: new Date().toISOString(),
     };
-    saveFullTestAttempt(userId, attempt);
+
+    void postListeningAttempt({
+      testId: test.id,
+      mode,
+      selectedParts: selectedPartNumbers,
+      answers,
+      elapsedSeconds,
+    })
+      .then((serverAttempt) => {
+        saveFullTestAttempt(userId, serverAttempt);
+      })
+      .catch(() => {
+        saveFullTestAttempt(userId, localAttempt);
+      });
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
@@ -383,6 +471,7 @@ export function ListeningFullTestSession({
 
   function handleRetakeAll() {
     audio.stop();
+    clearTimeout(remoteTimerRef.current);
     setOnlyQuestionIds(null);
     setEvaluation(null);
     setAnswers({});
@@ -394,6 +483,7 @@ export function ListeningFullTestSession({
     setTranscriptVisible(audio.status === "unsupported");
     setPhase("taking");
     clearFullTestDraft(userId, test.id);
+    void deleteRemoteListeningDraft(test.id).catch(() => {});
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
