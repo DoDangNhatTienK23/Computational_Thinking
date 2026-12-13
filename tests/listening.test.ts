@@ -6,6 +6,8 @@ import {
   resolveFullTestParts,
 } from "../src/data/listening";
 import {
+  latestListeningDraft,
+  listeningResumeHref,
   buildFullTestQuestions,
   buildQuestionTypeDiagnostics,
   buildSelectedTestQuestions,
@@ -474,4 +476,17 @@ test("listening repository grades submissions server-side, clears draft and logs
   assert.equal(res.attempt.isFullTest, false);
   assert.equal(insertedParams[4], 5);
   assert.deepEqual(executedSql, ["BEGIN", "INSERT", "DELETE", "INSERT", "COMMIT"]);
+});
+
+test("resuming picks the newest draft and keeps its settings without starting over", () => {
+  const draft = (updatedAt: string) => ({
+    answers: {}, flaggedIds: [], activePartIndex: 0, mode: "practice" as const, layout: "classic" as const,
+    selectedParts: [2 as const], timeLimitMinutes: 10, elapsedSeconds: 5, notes: "", updatedAt,
+  });
+  assert.equal(latestListeningDraft({}), null);
+  const latest = latestListeningDraft({ a: draft("2026-12-13T08:00:00.000Z"), b: draft("2026-12-13T09:00:00.000Z") });
+  assert.equal(latest?.[0], "b");
+  const href = listeningResumeHref(latest![0], latest![1]);
+  assert.equal(href, "/listening/test?test=b&mode=practice&parts=2&layout=classic&time=10");
+  assert(!href.includes("fresh"));
 });

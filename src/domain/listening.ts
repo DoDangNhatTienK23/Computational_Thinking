@@ -946,3 +946,22 @@ export function buildQuestionTypeDiagnostics(
       };
     });
 }
+
+/** Bản nháp được lưu gần nhất trong các đề đang làm dở. */
+export function latestListeningDraft(
+  drafts: Record<string, ListeningFullTestDraft>,
+): [testId: string, draft: ListeningFullTestDraft] | null {
+  return Object.entries(drafts).sort((a, b) => b[1].updatedAt.localeCompare(a[1].updatedAt))[0] ?? null;
+}
+
+/** Địa chỉ mở lại bài đang làm dở. Không kèm `fresh`, nên đáp án đã lưu được giữ nguyên. */
+export function listeningResumeHref(testId: string, draft: ListeningFullTestDraft): string {
+  const query = new URLSearchParams({
+    test: testId,
+    mode: draft.mode,
+    parts: (draft.selectedParts ?? [1, 2, 3, 4]).join(","),
+    layout: draft.layout ?? "v2",
+  });
+  if (draft.timeLimitMinutes) query.set("time", String(draft.timeLimitMinutes));
+  return `/listening/test?${query.toString()}`;
+}

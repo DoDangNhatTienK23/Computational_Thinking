@@ -144,7 +144,7 @@ export function ListeningReview({
                   <RotateCcw size={15} /> {t("Làm lại bài này", "Try again")}
                 </Button>
               )}
-              <Link href="/listening" className="btn btn-ghost">
+              <Link href="/listening/prompts" className="btn btn-ghost">
                 <ArrowLeft size={15} /> {t("Chọn bài khác", "Other exercises")}
               </Link>
             </div>

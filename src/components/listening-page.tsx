@@ -1,18 +1,24 @@
 "use client";
 
-import { useSearchParams } from "next/navigation";
-import { authClient } from "@/auth/client";
+import { useEffect } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   getListeningExercise,
   getListeningFullTest,
   listeningFullTests,
   resolveFullTestParts,
 } from "@/data/listening";
-import type { ListeningLayout, ListeningMode, ListeningPart } from "@/domain/listening";
+import {
+  latestListeningDraft,
+  listeningResumeHref,
+  type ListeningLayout,
+  type ListeningMode,
+  type ListeningPart,
+} from "@/domain/listening";
 import { ListeningFullTestSession } from "./listening-full-test";
-import { ListeningOverview } from "./listening-overview";
 import { useLocale } from "./locale";
 import { EmptyState } from "./ui";
+import { useListeningData, useListeningUser } from "./use-listening-data";
 
 function parsePartsParam(raw: string | null): ListeningPart[] {
   if (!raw) return [1, 2, 3, 4];
@@ -34,8 +40,7 @@ export function ListeningPage() {
   const params = useSearchParams();
   const testId = params.get("test");
   const exerciseId = params.get("exercise");
-  const { data: session } = authClient.useSession();
-  const userId = session?.user?.id ?? "learner";
+  const userId = useListeningUser() ?? "learner";
 
   // Hỗ trợ cả link cũ ?exercise=<partId> bằng cách mở đúng Part đó trong Test tương ứng.
   if (exerciseId && !testId) {
@@ -89,7 +94,36 @@ export function ListeningPage() {
     );
   }
 
-  return <ListeningOverview userId={userId} />;
+  return <ResumeLatest />;
+}
+
+/** Mục "Nghe" không kèm đề: mở lại bài đang làm dở gần nhất, không có thì mời chọn đề. */
+function ResumeLatest() {
+  const { t } = useLocale();
+  const router = useRouter();
+  const { drafts, loaded } = useListeningData(useListeningUser());
+  const latest = loaded ? latestListeningDraft(drafts) : null;
+  const href = latest && getListeningFullTest(latest[0]) ? listeningResumeHref(latest[0], latest[1]) : null;
+  useEffect(() => {
+    if (href) router.replace(href);
+  }, [href, router]);
+
+  return (
+    <div className="container page-body">
+      <div className="panel">
+        {!loaded || href ? (
+          <p className="muted p-6">{t("Đang mở bài nghe…", "Opening your session…")}</p>
+        ) : (
+          <EmptyState
+            title={t("Chưa có bài nghe đang làm", "No listening session in progress")}
+            description={t("Chọn một đề để bắt đầu.", "Choose a test to begin.")}
+            href="/listening/prompts"
+            label={t("Chọn đề", "Choose a test")}
+          />
+        )}
+      </div>
+    </div>
+  );
 }
 
 function MissingExercise() {
@@ -103,8 +137,8 @@ function MissingExercise() {
             "Bài nghe này không có trong thư viện. Hãy quay lại trang luyện nghe để chọn đề khác.",
             "This listening test could not be found. Return to the listening hub to pick another test.",
           )}
-          href="/listening"
-          label={t("Về trang luyện nghe", "Back to listening hub")}
+          href="/listening/prompts"
+          label={t("Chọn đề khác", "Choose another test")}
         />
       </div>
     </div>
