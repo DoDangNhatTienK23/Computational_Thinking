@@ -11,6 +11,8 @@ DROP TABLE IF EXISTS
   feedback_ratings,
   learner_skill_states,
   learning_events,
+  listening_attempts,
+  listening_drafts,
   practice_attempts,
   practice_items,
   prompt_bookmarks,

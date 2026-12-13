@@ -327,6 +327,43 @@ CREATE TABLE roadmap_activities (
     CHECK (activity_type <> 'practice' OR practice_item_id IS NOT NULL OR feedback_item_id IS NOT NULL)
 );
 
+-- Bản nháp luyện nghe IELTS của học viên (mỗi đề một bản nháp đang làm dở).
+CREATE TABLE listening_drafts (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    test_id text NOT NULL,
+    mode text NOT NULL DEFAULT 'exam' CHECK (mode IN ('practice','exam')),
+    layout text NOT NULL DEFAULT 'v2' CHECK (layout IN ('v2','classic')),
+    selected_parts smallint[] NOT NULL DEFAULT ARRAY[1,2,3,4]::smallint[]
+        CHECK (cardinality(selected_parts) BETWEEN 1 AND 4 AND selected_parts <@ ARRAY[1,2,3,4]::smallint[]),
+    active_part_index smallint NOT NULL DEFAULT 0 CHECK (active_part_index BETWEEN 0 AND 3),
+    time_limit_minutes smallint CHECK (time_limit_minutes IS NULL OR time_limit_minutes BETWEEN 1 AND 120),
+    elapsed_seconds integer NOT NULL DEFAULT 0 CHECK (elapsed_seconds >= 0),
+    answers_json jsonb NOT NULL DEFAULT '{}'::jsonb,
+    flagged_ids_json jsonb NOT NULL DEFAULT '[]'::jsonb,
+    notes text NOT NULL DEFAULT '' CHECK (char_length(notes) <= 10000),
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    UNIQUE (user_id, test_id)
+);
+
+-- Kết quả các lượt thi / luyện nghe IELTS đã nộp (chấm lại trên máy chủ).
+CREATE TABLE listening_attempts (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    test_id text NOT NULL,
+    mode text NOT NULL CHECK (mode IN ('practice','exam')),
+    is_full_test boolean NOT NULL DEFAULT true,
+    total_correct smallint NOT NULL CHECK (total_correct >= 0),
+    total_questions smallint NOT NULL CHECK (total_questions > 0 AND total_correct <= total_questions),
+    accuracy_pct smallint NOT NULL CHECK (accuracy_pct BETWEEN 0 AND 100),
+    estimated_band numeric(2,1) NOT NULL DEFAULT 0
+        CHECK (estimated_band BETWEEN 0 AND 9 AND (estimated_band * 2) = trunc(estimated_band * 2)),
+    elapsed_seconds integer NOT NULL DEFAULT 0 CHECK (elapsed_seconds >= 0),
+    answers_json jsonb NOT NULL DEFAULT '{}'::jsonb,
+    part_scores_json jsonb NOT NULL,
+    completed_at timestamptz NOT NULL DEFAULT now()
+);
+
 -- Sự kiện học tập, dùng đo mức hoàn thành bài luyện và tỷ lệ quay lại.
 CREATE TABLE learning_events (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -364,6 +401,9 @@ CREATE INDEX idx_runs_queue ON assessment_runs (status, created_at) WHERE status
 CREATE INDEX idx_feedback_run ON feedback_items (run_id, priority_rank);
 CREATE INDEX idx_attempts_user ON practice_attempts (user_id, status);
 CREATE INDEX idx_roadmap_user ON roadmap_plans (user_id, week_start DESC);
+CREATE INDEX idx_listening_drafts_user ON listening_drafts (user_id, updated_at DESC);
+CREATE INDEX idx_listening_attempts_user ON listening_attempts (user_id, completed_at DESC);
+CREATE INDEX idx_listening_attempts_user_test ON listening_attempts (user_id, test_id, completed_at DESC);
 CREATE INDEX idx_events_user ON learning_events (user_id, created_at DESC);
 CREATE INDEX idx_audit_entity ON audit_logs (entity, entity_id);
 

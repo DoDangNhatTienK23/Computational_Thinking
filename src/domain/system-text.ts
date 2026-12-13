@@ -91,6 +91,10 @@ const exact: Record<string, string> = {
   "Hiểu bốn tiêu chí trước khi tự đọc lại bài viết.": "Understand the four criteria before reviewing your own writing.",
   "Luyện theo nhận xét gần nhất và viết thêm một bài.": "Practise the latest feedback and write one more essay.",
   "Làm quen quy trình viết, đọc phản hồi và luyện tập.": "Get used to writing, reading feedback and practising.",
+  "Không tìm thấy bài nghe.": "Listening test not found.",
+  "Dữ liệu nháp bài nghe không hợp lệ.": "Invalid listening draft data.",
+  "Dữ liệu nộp bài nghe không hợp lệ.": "Invalid listening submission data.",
+  "Cơ sở dữ liệu chưa chạy migration cho phần luyện nghe.": "The listening database migration has not been applied yet.",
 };
 
 const englishCriterion = (short: string) =>
