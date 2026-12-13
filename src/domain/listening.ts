@@ -43,6 +43,13 @@ export const mcqQuestionSchema = z.object({
   prompt: z.string().min(1),
   options: z.array(optionSchema).min(2),
   answer: z.string().min(1),
+  /** Nhóm câu chọn nhiều đáp án "theo bất kỳ thứ tự nào" (ví dụ IELTS Q5–7: chọn 3 trong A–F). */
+  anyOrderGroup: z
+    .object({
+      id: z.string().min(1),
+      acceptedSet: z.array(z.string().min(1)).min(2),
+    })
+    .optional(),
   evidence: listeningEvidenceSchema.optional(),
 });
 
@@ -87,8 +94,12 @@ export const listeningExerciseSchema = z.object({
   contextEn: z.string().min(1),
   instructionsVi: z.string().min(1),
   instructionsEn: z.string().min(1),
-  /** Đường dẫn tệp audio MP3/WAV nếu có; bỏ trống sẽ dùng Web Speech API của trình duyệt. */
+  /** Đường dẫn tệp audio MP3/WAV nếu có; bỏ trống sẽ dùng YouTube hoặc Web Speech API. */
   audioUrl: z.string().min(1).optional(),
+  /** ID video YouTube để phát âm thanh gốc kèm mốc giây bắt đầu/kết thúc từng Part (tùy chọn). */
+  youtubeVideoId: z.string().min(1).optional(),
+  audioStartTime: z.number().nonnegative().optional(),
+  audioEndTime: z.number().nonnegative().optional(),
   transcript: z.array(transcriptSegmentSchema).min(1),
   questions: z.array(listeningQuestionSchema).min(1),
   source: z.string().min(1),
@@ -252,7 +263,7 @@ function levenshtein(a: string, b: string): number {
   return prev[b.length];
 }
 
-export type AnswerDiagnostic = "word_limit_exceeded" | "close_spelling";
+export type AnswerDiagnostic = "word_limit_exceeded" | "close_spelling" | "duplicate_in_group";
 
 export interface QuestionCheckResult {
   questionId: string;
@@ -459,11 +470,80 @@ export function evaluateListeningExercise(
   exercise: ListeningExercise,
   answers: Record<string, string>,
 ): ListeningEvaluation {
-  const items: EvaluatedListeningQuestion[] = exercise.questions.map((question) => ({
-    question,
-    check: checkListeningAnswer(question, answers[question.id]),
-    evidence: resolveQuestionEvidence(question, exercise.transcript),
-  }));
+  // Theo dõi các đáp án đã được tính điểm trong từng nhóm "in any order" (ví dụ Q5–7: A, C, E).
+  const creditedByGroup = new Map<string, Set<string>>();
+
+  const items: EvaluatedListeningQuestion[] = exercise.questions.map((question) => {
+    const evidence = resolveQuestionEvidence(question, exercise.transcript);
+    if (question.kind === "mcq" && question.anyOrderGroup) {
+      const group = question.anyOrderGroup;
+      const acceptedUpper = group.acceptedSet.map((k) => k.trim().toUpperCase());
+      const displayAnswers = [
+        `${acceptedUpper.join(", ")} (in any order)`,
+      ];
+      const raw = (answers[question.id] ?? "").trim().toUpperCase();
+      if (!raw) {
+        return {
+          question,
+          check: {
+            questionId: question.id,
+            isCorrect: false,
+            status: "unanswered",
+            userAnswer: "",
+            displayAnswers,
+          },
+          evidence,
+        };
+      }
+      const used = creditedByGroup.get(group.id) ?? new Set<string>();
+      creditedByGroup.set(group.id, used);
+      if (acceptedUpper.includes(raw)) {
+        if (used.has(raw)) {
+          return {
+            question,
+            check: {
+              questionId: question.id,
+              isCorrect: false,
+              status: "incorrect",
+              userAnswer: raw,
+              displayAnswers,
+              diagnostic: "duplicate_in_group",
+            },
+            evidence,
+          };
+        }
+        used.add(raw);
+        return {
+          question,
+          check: {
+            questionId: question.id,
+            isCorrect: true,
+            status: "correct",
+            userAnswer: raw,
+            displayAnswers,
+          },
+          evidence,
+        };
+      }
+      return {
+        question,
+        check: {
+          questionId: question.id,
+          isCorrect: false,
+          status: "incorrect",
+          userAnswer: raw,
+          displayAnswers,
+        },
+        evidence,
+      };
+    }
+
+    return {
+      question,
+      check: checkListeningAnswer(question, answers[question.id]),
+      evidence,
+    };
+  });
   const correctCount = items.filter((item) => item.check.isCorrect).length;
   const totalCount = items.length;
   const accuracyPct = totalCount > 0 ? Math.round((correctCount / totalCount) * 100) : 0;
@@ -476,4 +556,357 @@ export function evaluateListeningExercise(
     indicativeBand,
     items,
   };
+}
+
+/* --- Đề thi IELTS Listening hoàn chỉnh (4 Parts · 40 câu) --- */
+
+export const listeningFullTestSchema = z.object({
+  id: z.string().min(1),
+  title: z.string().min(1),
+  titleEn: z.string().min(1),
+  descriptionVi: z.string().min(1),
+  descriptionEn: z.string().min(1),
+  minutes: z.number().int().positive(),
+  partIds: z.tuple([z.string().min(1), z.string().min(1), z.string().min(1), z.string().min(1)]),
+  youtubeVideoId: z.string().min(1).optional(),
+  source: z.string().min(1),
+});
+export type ListeningFullTest = z.infer<typeof listeningFullTestSchema>;
+
+export const listeningPartScoreSchema = z.object({
+  part: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4)]),
+  exerciseId: z.string().min(1),
+  title: z.string().min(1),
+  titleEn: z.string().min(1),
+  startNumber: z.number().int().positive(),
+  endNumber: z.number().int().positive(),
+  correctCount: z.number().int().nonnegative(),
+  totalCount: z.number().int().positive(),
+  accuracyPct: z.number().int().min(0).max(100),
+});
+export type ListeningPartScore = z.infer<typeof listeningPartScoreSchema>;
+
+export const listeningLayouts = ["v2", "classic"] as const;
+export type ListeningLayout = (typeof listeningLayouts)[number];
+
+export const listeningFullTestDraftSchema = z.object({
+  answers: z.record(z.string(), z.string()),
+  flaggedIds: z.array(z.string()),
+  activePartIndex: z.number().int().min(0).max(3),
+  mode: z.enum(listeningModes),
+  layout: z.enum(listeningLayouts).optional(),
+  selectedParts: z.array(z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4)])).optional(),
+  timeLimitMinutes: z.number().int().positive().nullable().optional(),
+  elapsedSeconds: z.number().int().nonnegative().optional(),
+  notes: z.string().optional(),
+  updatedAt: z.string().min(1),
+});
+export type ListeningFullTestDraft = z.infer<typeof listeningFullTestDraftSchema>;
+
+export const listeningFullTestAttemptSchema = z.object({
+  id: z.string().min(1),
+  testId: z.string().min(1),
+  mode: z.enum(listeningModes),
+  isFullTest: z.boolean().optional(),
+  answers: z.record(z.string(), z.string()),
+  totalCorrect: z.number().int().nonnegative(),
+  totalQuestions: z.number().int().positive(),
+  accuracyPct: z.number().int().min(0).max(100),
+  estimatedBand: z.number().min(0).max(9),
+  elapsedSeconds: z.number().int().nonnegative().optional(),
+  partScores: z.array(listeningPartScoreSchema).min(1).max(4),
+  completedAt: z.string().min(1),
+});
+export type ListeningFullTestAttempt = z.infer<typeof listeningFullTestAttemptSchema>;
+
+export interface FullTestQuestionDescriptor {
+  globalNumber: number;
+  partIndex: number;
+  part: ListeningPart;
+  exerciseId: string;
+  question: ListeningQuestion;
+}
+
+/** Đánh số toàn bài 1–40 xuyên suốt 4 Part mà không thay đổi đối tượng gốc. */
+export function buildFullTestQuestions(parts: ListeningExercise[]): FullTestQuestionDescriptor[] {
+  const result: FullTestQuestionDescriptor[] = [];
+  let cursor = 1;
+  parts.forEach((exercise, partIndex) => {
+    for (const question of exercise.questions) {
+      result.push({
+        globalNumber: cursor,
+        partIndex,
+        part: exercise.part,
+        exerciseId: exercise.id,
+        question,
+      });
+      cursor += 1;
+    }
+  });
+  return result;
+}
+
+export interface FullTestPartEvaluation {
+  partIndex: number;
+  exercise: ListeningExercise;
+  startNumber: number;
+  endNumber: number;
+  evaluation: ListeningEvaluation;
+  score: ListeningPartScore;
+}
+
+export interface ListeningFullTestEvaluation {
+  testId: string;
+  totalCorrect: number;
+  totalQuestions: number;
+  accuracyPct: number;
+  estimatedBand: number;
+  partScores: ListeningPartScore[];
+  parts: FullTestPartEvaluation[];
+}
+
+/** Chấm tự động toàn bộ bài thi IELTS Listening 4 Parts (tối đa 40 điểm). */
+export function evaluateFullListeningTest(
+  test: ListeningFullTest,
+  parts: ListeningExercise[],
+  answers: Record<string, string>,
+): ListeningFullTestEvaluation {
+  let cursor = 1;
+  const evaluatedParts: FullTestPartEvaluation[] = parts.map((exercise, partIndex) => {
+    const startNumber = cursor;
+    const endNumber = cursor + exercise.questions.length - 1;
+    cursor = endNumber + 1;
+    const evaluation = evaluateListeningExercise(exercise, answers);
+    const score: ListeningPartScore = {
+      part: exercise.part,
+      exerciseId: exercise.id,
+      title: exercise.title,
+      titleEn: exercise.titleEn,
+      startNumber,
+      endNumber,
+      correctCount: evaluation.correctCount,
+      totalCount: evaluation.totalCount,
+      accuracyPct: evaluation.accuracyPct,
+    };
+    return {
+      partIndex,
+      exercise,
+      startNumber,
+      endNumber,
+      evaluation,
+      score,
+    };
+  });
+
+  const totalCorrect = evaluatedParts.reduce((sum, item) => sum + item.score.correctCount, 0);
+  const totalQuestions = evaluatedParts.reduce((sum, item) => sum + item.score.totalCount, 0);
+  const accuracyPct = totalQuestions > 0 ? Math.round((totalCorrect / totalQuestions) * 100) : 0;
+  const estimatedBand = estimateListeningBand(totalCorrect, totalQuestions);
+
+  return {
+    testId: test.id,
+    totalCorrect,
+    totalQuestions,
+    accuracyPct,
+    estimatedBand,
+    partScores: evaluatedParts.map((item) => item.score),
+    parts: evaluatedParts,
+  };
+}
+
+export type ListeningQuestionCategory = "gap_fill" | "matching" | "mcq" | "multi_select";
+
+export function questionCategoryOf(question: ListeningQuestion): ListeningQuestionCategory {
+  if (question.kind === "gap_fill") return "gap_fill";
+  if (question.kind === "matching") return "matching";
+  if (question.anyOrderGroup) return "multi_select";
+  return "mcq";
+}
+
+export const questionCategoryMeta: Record<
+  ListeningQuestionCategory,
+  { tag: string; labelVi: string; labelEn: string }
+> = {
+  gap_fill: {
+    tag: "#[Listening] Note/Form Completion",
+    labelVi: "Điền từ / Hoàn thành ghi chú",
+    labelEn: "Note / Form Completion",
+  },
+  matching: {
+    tag: "#[Listening] Matching",
+    labelVi: "Nối thông tin",
+    labelEn: "Matching",
+  },
+  mcq: {
+    tag: "#[Listening] Multiple Choice",
+    labelVi: "Trắc nghiệm (1 đáp án)",
+    labelEn: "Multiple Choice",
+  },
+  multi_select: {
+    tag: "#[Listening] Multi-Select",
+    labelVi: "Chọn nhiều đáp án",
+    labelEn: "Multiple Selection",
+  },
+};
+
+export function partQuestionCategories(exercise: ListeningExercise): ListeningQuestionCategory[] {
+  const seen = new Set<ListeningQuestionCategory>();
+  const out: ListeningQuestionCategory[] = [];
+  for (const q of exercise.questions) {
+    const cat = questionCategoryOf(q);
+    if (!seen.has(cat)) {
+      seen.add(cat);
+      out.push(cat);
+    }
+  }
+  return out;
+}
+
+/**
+ * Đánh số toàn bài theo vị trí gốc trong đề 40 câu (Part 1: 1–10, Part 2: 11–20, Part 3: 21–30, Part 4: 31–40)
+ * ngay cả khi người học chỉ chọn luyện một số Part cụ thể.
+ */
+export function buildSelectedTestQuestions(
+  allParts: ListeningExercise[],
+  selectedPartNumbers: ListeningPart[],
+): { parts: ListeningExercise[]; offsets: number[]; questions: FullTestQuestionDescriptor[] } {
+  const selectedSet = new Set(selectedPartNumbers);
+  const parts: ListeningExercise[] = [];
+  const offsets: number[] = [];
+  const questions: FullTestQuestionDescriptor[] = [];
+
+  let globalCursor = 1;
+  for (const exercise of allParts) {
+    const startNumber = globalCursor;
+    globalCursor += exercise.questions.length;
+    if (!selectedSet.has(exercise.part)) continue;
+
+    const localPartIndex = parts.length;
+    parts.push(exercise);
+    offsets.push(startNumber - 1);
+    exercise.questions.forEach((question, qIdx) => {
+      questions.push({
+        globalNumber: startNumber + qIdx,
+        partIndex: localPartIndex,
+        part: exercise.part,
+        exerciseId: exercise.id,
+        question,
+      });
+    });
+  }
+
+  return { parts, offsets, questions };
+}
+
+/** Chấm tự động đề đầy đủ (4 Parts) hoặc tập Part được chọn trong chế độ Luyện tập, giữ nguyên số câu gốc 1–40. */
+export function evaluateListeningSession(
+  test: ListeningFullTest,
+  allParts: ListeningExercise[],
+  selectedPartNumbers: ListeningPart[],
+  answers: Record<string, string>,
+): ListeningFullTestEvaluation {
+  const { parts, offsets } = buildSelectedTestQuestions(allParts, selectedPartNumbers);
+  const evaluatedParts: FullTestPartEvaluation[] = parts.map((exercise, partIndex) => {
+    const startNumber = offsets[partIndex] + 1;
+    const endNumber = startNumber + exercise.questions.length - 1;
+    const evaluation = evaluateListeningExercise(exercise, answers);
+    const score: ListeningPartScore = {
+      part: exercise.part,
+      exerciseId: exercise.id,
+      title: exercise.title,
+      titleEn: exercise.titleEn,
+      startNumber,
+      endNumber,
+      correctCount: evaluation.correctCount,
+      totalCount: evaluation.totalCount,
+      accuracyPct: evaluation.accuracyPct,
+    };
+    return {
+      partIndex,
+      exercise,
+      startNumber,
+      endNumber,
+      evaluation,
+      score,
+    };
+  });
+
+  const totalCorrect = evaluatedParts.reduce((sum, item) => sum + item.score.correctCount, 0);
+  const totalQuestions = evaluatedParts.reduce((sum, item) => sum + item.score.totalCount, 0);
+  const accuracyPct = totalQuestions > 0 ? Math.round((totalCorrect / totalQuestions) * 100) : 0;
+  const estimatedBand = estimateListeningBand(totalCorrect, totalQuestions);
+
+  return {
+    testId: test.id,
+    totalCorrect,
+    totalQuestions,
+    accuracyPct,
+    estimatedBand,
+    partScores: evaluatedParts.map((item) => item.score),
+    parts: evaluatedParts,
+  };
+}
+
+export interface DiagnosticQuestionChip {
+  globalNumber: number;
+  partIndex: number;
+  questionId: string;
+  status: "correct" | "incorrect" | "unanswered";
+}
+
+export interface QuestionTypeDiagnosticRow {
+  category: ListeningQuestionCategory;
+  correctCount: number;
+  incorrectCount: number;
+  skippedCount: number;
+  totalCount: number;
+  accuracyPct: number;
+  chips: DiagnosticQuestionChip[];
+}
+
+/** Bảng phân tích chi tiết theo dạng câu hỏi (giống mục "Phân tích chi tiết" của Study4). */
+export function buildQuestionTypeDiagnostics(
+  evaluation: ListeningFullTestEvaluation,
+  partIndexFilter: number | "all" = "all",
+): QuestionTypeDiagnosticRow[] {
+  const order: ListeningQuestionCategory[] = ["gap_fill", "matching", "mcq", "multi_select"];
+  const buckets = new Map<ListeningQuestionCategory, DiagnosticQuestionChip[]>();
+
+  const targetParts =
+    partIndexFilter === "all"
+      ? evaluation.parts
+      : evaluation.parts.filter((p) => p.partIndex === partIndexFilter);
+
+  for (const partEval of targetParts) {
+    partEval.evaluation.items.forEach((item, idx) => {
+      const cat = questionCategoryOf(item.question);
+      const list = buckets.get(cat) ?? [];
+      list.push({
+        globalNumber: partEval.startNumber + idx,
+        partIndex: partEval.partIndex,
+        questionId: item.question.id,
+        status: item.check.status,
+      });
+      buckets.set(cat, list);
+    });
+  }
+
+  return order
+    .filter((cat) => (buckets.get(cat)?.length ?? 0) > 0)
+    .map((cat) => {
+      const chips = buckets.get(cat)!;
+      const correctCount = chips.filter((c) => c.status === "correct").length;
+      const skippedCount = chips.filter((c) => c.status === "unanswered").length;
+      const incorrectCount = chips.filter((c) => c.status === "incorrect").length;
+      const totalCount = chips.length;
+      return {
+        category: cat,
+        correctCount,
+        incorrectCount,
+        skippedCount,
+        totalCount,
+        accuracyPct: totalCount > 0 ? Math.round((correctCount / totalCount) * 100) : 0,
+        chips,
+      };
+    });
 }

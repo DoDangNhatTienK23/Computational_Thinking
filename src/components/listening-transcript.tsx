@@ -45,6 +45,7 @@ export function ListeningTranscript({
   evaluatedItems,
   audioSupported,
   onPlaySegment,
+  numberOffset = 0,
 }: {
   exercise: ListeningExercise;
   mode: ListeningMode;
@@ -56,6 +57,7 @@ export function ListeningTranscript({
   evaluatedItems: EvaluatedListeningQuestion[] | null;
   audioSupported: boolean;
   onPlaySegment: (index: number) => void;
+  numberOffset?: number;
 }) {
   const { t } = useLocale();
   const locked = mode === "exam" && !submitted && audioSupported;
@@ -80,7 +82,7 @@ export function ListeningTranscript({
       if (!item.evidence.segmentId) continue;
       const list = linkedBySegment.get(item.evidence.segmentId) ?? [];
       list.push({
-        number: item.question.number,
+        number: item.question.number + numberOffset,
         isCorrect: item.check.isCorrect,
         quote: item.evidence.evidenceQuote,
       });

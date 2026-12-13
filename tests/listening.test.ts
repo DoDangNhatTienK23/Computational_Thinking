@@ -1,13 +1,24 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { listeningExercises } from "../src/data/listening";
 import {
+  listeningExercises,
+  listeningFullTests,
+  resolveFullTestParts,
+} from "../src/data/listening";
+import {
+  buildFullTestQuestions,
+  buildQuestionTypeDiagnostics,
+  buildSelectedTestQuestions,
   checkListeningAnswer,
   countAnswerWords,
   estimateListeningBand,
+  evaluateFullListeningTest,
   evaluateListeningExercise,
+  evaluateListeningSession,
   listeningExerciseSchema,
+  listeningFullTestSchema,
   normalizeListeningAnswer,
+  partQuestionCategories,
   resolveQuestionEvidence,
   type ListeningQuestion,
   type TranscriptSegment,
@@ -127,21 +138,40 @@ test("three-tier evidence resolution supports authored, auto-matched gap-fill an
   assert.equal(tier3.segmentId, undefined);
 });
 
-test("curated listening dataset is valid and every authored evidence quote matches its transcript turn", () => {
-  assert.equal(listeningExercises.length, 4);
+test("curated listening dataset has 10 questions per part and every authored evidence quote matches its transcript turn", () => {
+  assert.equal(listeningExercises.length, 8);
   const parts = new Set(listeningExercises.map((ex) => ex.part));
   assert.deepEqual([...parts].sort(), [1, 2, 3, 4]);
 
   const seenExerciseIds = new Set<string>();
+  const seenQuestionIds = new Set<string>();
   for (const exercise of listeningExercises) {
     listeningExerciseSchema.parse(exercise);
+    assert.equal(exercise.questions.length, 10, `${exercise.id} should have 10 questions`);
     assert(!seenExerciseIds.has(exercise.id), `duplicate exercise id: ${exercise.id}`);
     seenExerciseIds.add(exercise.id);
+
+    if (exercise.youtubeVideoId) {
+      assert(
+        exercise.audioStartTime !== undefined &&
+          exercise.audioEndTime !== undefined &&
+          exercise.audioStartTime < exercise.audioEndTime,
+        `${exercise.id}: invalid YouTube start/end bounds`,
+      );
+    }
 
     const segments = new Map(exercise.transcript.map((seg) => [seg.id, seg]));
     assert.equal(segments.size, exercise.transcript.length, `duplicate segment id in ${exercise.id}`);
 
+    for (const seg of exercise.transcript) {
+      if (seg.startTime !== undefined && seg.endTime !== undefined) {
+        assert(seg.startTime < seg.endTime, `${exercise.id}/${seg.id}: startTime must be < endTime`);
+      }
+    }
+
     exercise.questions.forEach((q, idx) => {
+      assert(!seenQuestionIds.has(q.id), `duplicate global question id: ${q.id}`);
+      seenQuestionIds.add(q.id);
       assert.equal(q.number, idx + 1, `non-sequential question number in ${exercise.id}`);
       if (q.kind === "mcq" || q.kind === "matching") {
         assert(
@@ -163,11 +193,16 @@ test("curated listening dataset is valid and every authored evidence quote match
   }
 });
 
-test("indicative band estimator and full evaluation compute expected scores", () => {
-  assert.equal(estimateListeningBand(0, 6), 0);
-  assert.equal(estimateListeningBand(6, 6), 9.0);
-  assert.equal(estimateListeningBand(3, 6), 5.5);
-  assert.equal(estimateListeningBand(5, 6), 7.5);
+test("indicative band estimator maps 40-question raw scores accurately", () => {
+  assert.equal(estimateListeningBand(0, 40), 0);
+  assert.equal(estimateListeningBand(40, 40), 9.0);
+  assert.equal(estimateListeningBand(37, 40), 8.5);
+  assert.equal(estimateListeningBand(35, 40), 8.0);
+  assert.equal(estimateListeningBand(32, 40), 7.5);
+  assert.equal(estimateListeningBand(30, 40), 7.0);
+  assert.equal(estimateListeningBand(26, 40), 6.5);
+  assert.equal(estimateListeningBand(23, 40), 6.0);
+  assert.equal(estimateListeningBand(16, 40), 5.0);
 
   const first = listeningExercises[0];
   const allCorrect: Record<string, string> = {};
@@ -178,4 +213,134 @@ test("indicative band estimator and full evaluation compute expected scores", ()
   assert.equal(evaluated.correctCount, first.questions.length);
   assert.equal(evaluated.accuracyPct, 100);
   assert.equal(evaluated.indicativeBand, 9.0);
+});
+
+test("complete 4-part IELTS Listening tests number questions 1–40 and grade total, per-part scores and band", () => {
+  assert.equal(listeningFullTests.length, 2);
+
+  for (const fullTest of listeningFullTests) {
+    listeningFullTestSchema.parse(fullTest);
+    const parts = resolveFullTestParts(fullTest);
+    assert.equal(parts.length, 4);
+
+    const descriptors = buildFullTestQuestions(parts);
+    assert.equal(descriptors.length, 40);
+    assert.deepEqual(
+      descriptors.map((d) => d.globalNumber),
+      Array.from({ length: 40 }, (_, i) => i + 1),
+    );
+
+    // Trả lời đúng 10/10 Part 1, 8/10 Part 2, 7/10 Part 3, 5/10 Part 4 => 30/40 (Band 7.0)
+    const targetPerPart = [10, 8, 7, 5];
+    const answers: Record<string, string> = {};
+    parts.forEach((part, pIdx) => {
+      part.questions.forEach((q, qIdx) => {
+        if (qIdx < targetPerPart[pIdx]) {
+          answers[q.id] = q.kind === "gap_fill" ? q.acceptedAnswers[0] : q.answer;
+        } else {
+          answers[q.id] = "WRONG";
+        }
+      });
+    });
+
+    const graded = evaluateFullListeningTest(fullTest, parts, answers);
+    assert.equal(graded.totalQuestions, 40);
+    assert.equal(graded.totalCorrect, 30);
+    assert.equal(graded.accuracyPct, 75);
+    assert.equal(graded.estimatedBand, 7.0);
+    assert.deepEqual(
+      graded.partScores.map((p) => [p.part, p.startNumber, p.endNumber, p.correctCount, p.totalCount]),
+      [
+        [1, 1, 10, 10, 10],
+        [2, 11, 20, 8, 10],
+        [3, 21, 30, 7, 10],
+        [4, 31, 40, 5, 10],
+      ],
+    );
+  }
+});
+
+test("YouTube 2026 test grades Q5–7 in any order without double-counting duplicates and accepts IELTS variants", () => {
+  const ytTest = listeningFullTests.find((t) => t.id === "ielts-2026-12-12");
+  assert(ytTest, "YouTube 2026 full test must exist");
+  const [p1, , p3, p4] = resolveFullTestParts(ytTest);
+
+  // Q5-7 in reversed order (A, E, C) => all 3 correct
+  const reversed = evaluateListeningExercise(p1, {
+    "yt26-q5": "A",
+    "yt26-q6": "E",
+    "yt26-q7": "C",
+    "yt26-q8": "well paid",
+    "yt26-q9": "celebrities",
+    "yt26-q10": "a detective",
+  });
+  assert.equal(reversed.items.find((i) => i.question.id === "yt26-q5")?.check.isCorrect, true);
+  assert.equal(reversed.items.find((i) => i.question.id === "yt26-q6")?.check.isCorrect, true);
+  assert.equal(reversed.items.find((i) => i.question.id === "yt26-q7")?.check.isCorrect, true);
+  assert.equal(reversed.items.find((i) => i.question.id === "yt26-q8")?.check.isCorrect, true);
+  assert.equal(reversed.items.find((i) => i.question.id === "yt26-q9")?.check.isCorrect, true);
+  assert.equal(reversed.items.find((i) => i.question.id === "yt26-q10")?.check.isCorrect, true);
+
+  // Duplicate letter in Q5-7 (A, A, C) => second A rejected with duplicate_in_group
+  const dup = evaluateListeningExercise(p1, {
+    "yt26-q5": "A",
+    "yt26-q6": "A",
+    "yt26-q7": "C",
+  });
+  assert.equal(dup.items.find((i) => i.question.id === "yt26-q5")?.check.isCorrect, true);
+  const q6Check = dup.items.find((i) => i.question.id === "yt26-q6")?.check;
+  assert.equal(q6Check?.isCorrect, false);
+  assert.equal(q6Check?.diagnostic, "duplicate_in_group");
+  assert.equal(dup.items.find((i) => i.question.id === "yt26-q7")?.check.isCorrect, true);
+
+  // Part 3 & 4 variant answers
+  const p3Eval = evaluateListeningExercise(p3, { "yt26-q24": "two thirds" });
+  assert.equal(p3Eval.items.find((i) => i.question.id === "yt26-q24")?.check.isCorrect, true);
+  const p4Eval = evaluateListeningExercise(p4, { "yt26-q38": "4", "yt26-q39": "decision-making" });
+  assert.equal(p4Eval.items.find((i) => i.question.id === "yt26-q38")?.check.isCorrect, true);
+  assert.equal(p4Eval.items.find((i) => i.question.id === "yt26-q39")?.check.isCorrect, true);
+});
+
+test("Study4 practice subset preserves global question numbers (11–20, 31–40) and builds question-type diagnostics", () => {
+  const ytTest = listeningFullTests.find((t) => t.id === "ielts-2026-12-12")!;
+  const allParts = resolveFullTestParts(ytTest);
+
+  // Part 1 should report gap_fill and multi_select tags
+  assert.deepEqual(partQuestionCategories(allParts[0]), ["gap_fill", "multi_select"]);
+
+  // Select Parts 2 & 4 only => questions numbered 11..20 and 31..40
+  const subset = buildSelectedTestQuestions(allParts, [2, 4]);
+  assert.equal(subset.parts.length, 2);
+  assert.deepEqual(subset.offsets, [10, 30]);
+  assert.equal(subset.questions.length, 20);
+  assert.equal(subset.questions[0].globalNumber, 11);
+  assert.equal(subset.questions[9].globalNumber, 20);
+  assert.equal(subset.questions[10].globalNumber, 31);
+  assert.equal(subset.questions[19].globalNumber, 40);
+
+  // Evaluate subset with a mix of correct, wrong, and blank answers
+  const answers: Record<string, string> = {
+    "yt26-q11": "B", // matching correct
+    "yt26-q12": "A", // matching wrong
+    "yt26-q16": "swimming lessons", // gap_fill correct
+    "yt26-q36": "B", // mcq correct
+  };
+  const evalSubset = evaluateListeningSession(ytTest, allParts, [2, 4], answers);
+  assert.equal(evalSubset.totalQuestions, 20);
+  assert.equal(evalSubset.totalCorrect, 3);
+  assert.deepEqual(
+    evalSubset.partScores.map((p) => [p.part, p.startNumber, p.endNumber]),
+    [
+      [2, 11, 20],
+      [4, 31, 40],
+    ],
+  );
+
+  const diag = buildQuestionTypeDiagnostics(evalSubset, "all");
+  const matchingRow = diag.find((r) => r.category === "matching");
+  assert(matchingRow);
+  assert.equal(matchingRow.correctCount, 1);
+  assert.equal(matchingRow.incorrectCount, 1);
+  assert.equal(matchingRow.skippedCount, 3);
+  assert.equal(matchingRow.chips[0].globalNumber, 11);
 });
