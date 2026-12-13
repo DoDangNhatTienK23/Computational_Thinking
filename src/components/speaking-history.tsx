@@ -21,6 +21,9 @@ export function SpeakingHistory({ prompts, practiceEnabled }: { prompts: Speakin
   const { attempts, setAttempts, loaded } = useSpeakingAttempts();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [expandedId, setExpandedId] = useState<string | null>();
+  const openId = expandedId === null || attempts.some((item) => item.id === expandedId)
+    ? expandedId : attempts[0]?.id;
 
   async function remove(id: string) {
     setBusy(true);
@@ -36,6 +39,9 @@ export function SpeakingHistory({ prompts, practiceEnabled }: { prompts: Speakin
     }
   }
   const title = (code: string) => prompts.find((item) => item.code === code)?.title ?? code;
+  const clock = new Intl.DateTimeFormat(language === "vi" ? "vi-VN" : "en-GB", {
+    hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+  });
 
   return (
     <div className="container page-body">
@@ -51,15 +57,27 @@ export function SpeakingHistory({ prompts, practiceEnabled }: { prompts: Speakin
         {!loaded && <p className="muted mt-3">{t("Đang tải…", "Loading…")}</p>}
         {loaded && !attempts.length && <p className="muted mt-3">{t("Chưa có bản ghi nào.", "No recordings yet.")}</p>}
         {attempts.map((item) => {
+          const expanded = openId === item.id;
+          const detailId = `speaking-result-${item.id}`;
           return (
             <article key={item.id} className="mt-5 border-t pt-4">
               <div className="flex items-center justify-between flex-wrap gap-3">
-                <span>{title(item.promptCode)} · {formatDate(item.createdAt, language)} · {formatTime(Math.round(item.audioSeconds))}</span>
-                <Badge tone={item.status === "succeeded" ? "green" : "amber"}>{t(...statusLabel(item.status))}</Badge>
+                <span>{title(item.promptCode)} · {formatDate(item.createdAt, language)} · {clock.format(new Date(item.createdAt))} · {formatTime(Math.round(item.audioSeconds))}</span>
+                <div className="flex items-center flex-wrap gap-2">
+                  <Badge tone={item.status === "succeeded" ? "green" : "amber"}>{t(...statusLabel(item.status))}</Badge>
+                  <button type="button" className="btn btn-ghost" aria-expanded={expanded} aria-controls={detailId}
+                    onClick={() => setExpandedId(expanded ? null : item.id)}>
+                    {expanded ? t("Thu gọn báo cáo", "Collapse report") : t("Mở báo cáo", "Open report")}
+                  </button>
+                </div>
               </div>
-              {item.status === "failed" && <p className="inline-warning mt-3" role="alert">{t(...speakingErrorText(item.errorCode))}</p>}
-              <RecordingResult item={item} practiceEnabled={practiceEnabled} />
-              <Button variant="ghost" className="mt-3" disabled={busy} onClick={() => void remove(item.id)}>{t("Xóa bản ghi", "Delete recording")}</Button>
+              <div id={detailId} hidden={!expanded}>
+                {expanded && <>
+                  {item.status === "failed" && <p className="inline-warning mt-3" role="alert">{t(...speakingErrorText(item.errorCode))}</p>}
+                  <RecordingResult item={item} practiceEnabled={practiceEnabled} />
+                  <Button variant="ghost" className="mt-3" disabled={busy} onClick={() => void remove(item.id)}>{t("Xóa bản ghi", "Delete recording")}</Button>
+                </>}
+              </div>
             </article>
           );
         })}

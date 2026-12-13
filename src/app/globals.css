@@ -4903,7 +4903,7 @@ svg {
   border-radius: .4rem;
 }
 
-.pronunciation-syllables > li > div:first-child {
+.pronunciation-syllables > li > .pronunciation-word {
   display: flex;
   align-items: baseline;
   flex-wrap: wrap;
@@ -4913,3 +4913,10 @@ svg {
 
 .pronunciation-syllable-play { font-weight: 700; text-decoration: underline; }
 .pronunciation-sounds { display: flex; gap: .2rem; margin-block: .25rem; font-size: .83rem; }
+
+.pronunciation-syllable-number { margin-bottom: .2rem; font-size: .8rem; }
+.pronunciation-attention { margin-block: .65rem; padding: .6rem .8rem; border: 1px solid light-dark(#d3ded8, #3e4d46); border-radius: .45rem; }
+.pronunciation-attention h4 { margin-block: 0 .35rem; }
+.pronunciation-attention ul { display: grid; gap: .25rem; list-style: none; padding: 0; margin: 0; }
+.pronunciation-issue { display: flex; align-items: baseline; flex-wrap: wrap; gap: .35rem .6rem; text-align: start; }
+.pronunciation-issue:hover strong { text-decoration: underline; }
