@@ -193,7 +193,7 @@ export function ListeningResultsSummary({
             <Button variant="secondary" type="button" onClick={onRetakeAll}>
               <RotateCcw size={15} /> {t("Làm lại toàn bộ", "Retake all")}
             </Button>
-            <Link href="/listening" className="btn btn-ghost">
+            <Link href="/listening/prompts" className="btn btn-ghost">
               <ArrowLeft size={15} /> {t("Về trang đề thi", "Back to overview")}
             </Link>
           </div>

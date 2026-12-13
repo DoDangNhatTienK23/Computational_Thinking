@@ -92,7 +92,7 @@ export function AppShell({ children, account, googleEnabled, onSignOut, signingO
               <strong>{profile.targetBand.toFixed(1)}</strong>
             </button>
             <Link
-              href={inSpeaking ? "/speaking/prompts" : inListening ? "/listening" : "/writing/prompts"}
+              href={inSpeaking ? "/speaking/prompts" : inListening ? "/listening/prompts" : "/writing/prompts"}
               className="btn btn-primary header-write"
             >
               <Plus size={16} />{" "}

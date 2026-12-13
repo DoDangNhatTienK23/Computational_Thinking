@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -11,11 +11,9 @@ import {
   Clock3,
   Cloud,
   Headphones,
-  History,
   Layers,
   Lightbulb,
   Play,
-  RotateCcw,
   Youtube,
 } from "lucide-react";
 import {
@@ -24,90 +22,32 @@ import {
 } from "@/data/listening";
 import {
   listeningParts,
+  listeningResumeHref,
   partQuestionCategories,
   questionCategoryMeta,
-  type ListeningFullTestAttempt,
-  type ListeningFullTestDraft,
   type ListeningLayout,
   type ListeningPart,
 } from "@/domain/listening";
-import {
-  deleteRemoteListeningDraft,
-  fetchListeningData,
-} from "@/services/listening-api";
-import {
-  clearFullTestDraft,
-  readFullTestAttempts,
-  readFullTestDraft,
-  saveFullTestAttempt,
-  writeFullTestDraft,
-} from "@/services/listening-storage";
+import { deleteRemoteListeningDraft } from "@/services/listening-api";
+import { clearFullTestDraft } from "@/services/listening-storage";
 import { useLocale } from "./locale";
+import { useListeningData } from "./use-listening-data";
 import { Badge, Button } from "./ui";
 
 const TIME_LIMIT_OPTIONS = [5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55] as const;
 
-function formatDuration(seconds: number | undefined): string {
-  if (!seconds || seconds <= 0) return "—";
-  const mins = Math.floor(seconds / 60);
-  const secs = seconds % 60;
-  return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
-}
-
-export function ListeningOverview({ userId }: { userId: string }) {
+export function ListeningOverview({ userId }: { userId: string | null }) {
   const { language, t } = useLocale();
   const router = useRouter();
 
   const [selectedTestId, setSelectedTestId] = useState(listeningFullTests[0]?.id ?? "");
-  const [activeTab, setActiveTab] = useState<"practice" | "full" | "history">("practice");
+  const [activeTab, setActiveTab] = useState<"practice" | "full">("practice");
   const [selectedParts, setSelectedParts] = useState<ListeningPart[]>([1, 2, 3, 4]);
   const [timeLimit, setTimeLimit] = useState<string>("");
   const [layout, setLayout] = useState<ListeningLayout>("v2");
   const [partError, setPartError] = useState("");
 
-  const [allAttempts, setAllAttempts] = useState<ListeningFullTestAttempt[]>([]);
-  const [drafts, setDrafts] = useState<Record<string, ListeningFullTestDraft>>({});
-  const [cloudSynced, setCloudSynced] = useState(false);
-
-  useEffect(() => {
-    const localAttempts = readFullTestAttempts(userId);
-    setAllAttempts(localAttempts);
-    const localDrafts: Record<string, ListeningFullTestDraft> = {};
-    for (const ft of listeningFullTests) {
-      const draft = readFullTestDraft(userId, ft.id);
-      if (draft) localDrafts[ft.id] = draft;
-    }
-    setDrafts(localDrafts);
-
-    let active = true;
-    fetchListeningData()
-      .then((remote) => {
-        if (!active || !remote.persisted) return;
-        setCloudSynced(true);
-        setAllAttempts(remote.attempts);
-        // Cập nhật bộ đệm local với dữ liệu tài khoản từ PostgreSQL.
-        for (const attempt of [...remote.attempts].reverse()) {
-          saveFullTestAttempt(userId, attempt);
-        }
-        const mergedDrafts: Record<string, ListeningFullTestDraft> = { ...remote.drafts };
-        for (const [tId, localDraft] of Object.entries(localDrafts)) {
-          const remoteDraft = mergedDrafts[tId];
-          if (!remoteDraft || localDraft.updatedAt > remoteDraft.updatedAt) {
-            mergedDrafts[tId] = localDraft;
-          }
-        }
-        for (const [tId, draft] of Object.entries(mergedDrafts)) {
-          writeFullTestDraft(userId, tId, draft);
-        }
-        setDrafts(mergedDrafts);
-      })
-      .catch(() => {
-        /* Ngoại tuyến hoặc bảng chưa migration: tiếp tục dùng localStorage. */
-      });
-    return () => {
-      active = false;
-    };
-  }, [userId]);
+  const { attempts: allAttempts, drafts, setDrafts, cloudSynced } = useListeningData(userId);
 
   const activeTest = useMemo(
     () => listeningFullTests.find((ft) => ft.id === selectedTestId) ?? listeningFullTests[0],
@@ -161,7 +101,7 @@ export function ListeningOverview({ userId }: { userId: string }) {
       fresh: "1",
     });
     if (timeLimit) query.set("time", timeLimit);
-    router.push(`/listening?${query.toString()}`);
+    router.push(`/listening/test?${query.toString()}`);
   }
 
   function startFullTest() {
@@ -173,25 +113,16 @@ export function ListeningOverview({ userId }: { userId: string }) {
       layout,
       fresh: "1",
     });
-    router.push(`/listening?${query.toString()}`);
+    router.push(`/listening/test?${query.toString()}`);
   }
 
   function resumeDraft() {
     if (!activeDraft) return;
-    const query = new URLSearchParams({
-      test: activeTest.id,
-      mode: activeDraft.mode,
-      parts: (activeDraft.selectedParts ?? [1, 2, 3, 4]).join(","),
-      layout: activeDraft.layout ?? layout,
-    });
-    if (activeDraft.timeLimitMinutes) {
-      query.set("time", String(activeDraft.timeLimitMinutes));
-    }
-    router.push(`/listening?${query.toString()}`);
+    router.push(listeningResumeHref(activeTest.id, activeDraft));
   }
 
   function discardDraft() {
-    clearFullTestDraft(userId, activeTest.id);
+    if (userId) clearFullTestDraft(userId, activeTest.id);
     void deleteRemoteListeningDraft(activeTest.id).catch(() => {});
     setDrafts((prev) => {
       const next = { ...prev };
@@ -299,6 +230,9 @@ export function ListeningOverview({ userId }: { userId: string }) {
                       `You have completed ${testAttempts.length} ${testAttempts.length === 1 ? "attempt" : "attempts"} in this browser`,
                     )}
               </span>
+              <Link href="/listening/history" className="text-link text-xs">
+                {t("Xem lịch sử", "View history")}
+              </Link>
               {cloudSynced && (
                 <Badge tone="green">
                   <Cloud size={11} /> PostgreSQL
@@ -362,15 +296,6 @@ export function ListeningOverview({ userId }: { userId: string }) {
               onClick={() => setActiveTab("full")}
             >
               {t("Làm full test", "Full test")}
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeTab === "history"}
-              className={`s4-mode-tab ${activeTab === "history" ? "is-active" : ""}`}
-              onClick={() => setActiveTab("history")}
-            >
-              {t(`Kết quả của bạn (${testAttempts.length})`, `Your results (${testAttempts.length})`)}
             </button>
           </div>
 
@@ -550,87 +475,6 @@ export function ListeningOverview({ userId }: { userId: string }) {
             </div>
           )}
 
-          {/* TAB 3: Lịch sử làm bài của đề này */}
-          {activeTab === "history" && (
-            <div className="s4-tab-body">
-              {testAttempts.length === 0 ? (
-                <div className="s4-empty-history">
-                  <History size={24} />
-                  <p className="muted">
-                    {t(
-                      "Bạn chưa có kết quả nào cho đề này. Chọn Luyện tập hoặc Làm full test để bắt đầu.",
-                      "No results recorded for this test yet. Switch to Practice or Full test to begin.",
-                    )}
-                  </p>
-                </div>
-              ) : (
-                <div className="s4-history-table-wrap">
-                  <table className="s4-history-table">
-                    <thead>
-                      <tr>
-                        <th>{t("Ngày làm", "Date")}</th>
-                        <th>{t("Chế độ", "Mode")}</th>
-                        <th>{t("Kết quả", "Score")}</th>
-                        <th>{t("Thời gian", "Time")}</th>
-                        <th />
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {testAttempts.slice(0, 10).map((attempt) => {
-                        const isFull =
-                          attempt.isFullTest !== false && attempt.totalQuestions === 40;
-                        return (
-                          <tr key={attempt.id}>
-                            <td>
-                              {new Date(attempt.completedAt).toLocaleString(
-                                language === "en" ? "en-GB" : "vi-VN",
-                                {
-                                  day: "2-digit",
-                                  month: "2-digit",
-                                  hour: "2-digit",
-                                  minute: "2-digit",
-                                },
-                              )}
-                            </td>
-                            <td>
-                              <div className="flex items-center flex-wrap gap-1.5">
-                                <Badge tone={isFull ? "green" : "neutral"}>
-                                  {isFull ? "Full Test" : t("Luyện tập", "Practice")}
-                                </Badge>
-                                <span className="text-xs muted">
-                                  {attempt.partScores.map((p) => `P${p.part}`).join(", ")}
-                                </span>
-                              </div>
-                            </td>
-                            <td>
-                              <strong>
-                                {attempt.totalCorrect}/{attempt.totalQuestions}
-                              </strong>{" "}
-                              <span className="muted text-xs">({attempt.accuracyPct}%)</span>
-                              {isFull && attempt.estimatedBand > 0 && (
-                                <Badge tone="green" className="ml-2">
-                                  Band {attempt.estimatedBand.toFixed(1)}
-                                </Badge>
-                              )}
-                            </td>
-                            <td className="muted">{formatDuration(attempt.elapsedSeconds)}</td>
-                            <td>
-                              <Link
-                                href={`/listening?test=${activeTest.id}&mode=${attempt.mode}&parts=${attempt.partScores.map((p) => p.part).join(",")}&layout=${layout}&fresh=1`}
-                                className="text-link text-xs"
-                              >
-                                <RotateCcw size={13} /> {t("Làm lại", "Retake")}
-                              </Link>
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </div>
-          )}
         </article>
 
         {/* Cột phụ bên phải: Cấu trúc 4 Recording & Điểm nổi bật */}
