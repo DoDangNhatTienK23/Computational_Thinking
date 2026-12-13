@@ -41,15 +41,24 @@ function syllableIpa(syllable: PronunciationSyllable) {
   return `/${syllable.stress === 1 ? "ˈ" : syllable.stress === 2 ? "ˌ" : ""}${syllable.ipa}/`;
 }
 
+function uncertainWord(word: PronunciationWord) {
+  return word.status === "review" && !word.targetPhone && word.reason !== "stress" &&
+    word.syllables.length > 0 && word.syllables.every((part) => part.status === "clear");
+}
+
 function WordFeedback({ word, play }: { word: PronunciationWord; play?: (range: AudioRange) => void }) {
   const { t } = useLocale();
+  const uncertain = uncertainWord(word);
   return <>
-    <p><strong lang="en">{word.text}</strong> · {t(...labels[word.status])}</p>
+    <p><strong lang="en">{word.text}</strong> · {uncertain
+      ? t("Chưa xác định lỗi", "No specific issue identified")
+      : t(...labels[word.status])}</p>
     {word.targetPhone && <p>{t("Âm cần chú ý", "Sound to focus on")} <span lang="en">/{word.targetPhone}/</span></p>}
     {word.reason === "stress" && <p>{t("Nghe lại vị trí nhấn trong từ này.", "Listen to the stress in this word.")}</p>}
-    {word.status === "review" && word.syllables.length > 0 && word.syllables.every((part) => part.status === "clear") &&
-      <p className="muted">{t("Gợi ý nghe lại áp dụng cho cả từ. Từng âm tiết đã đạt ngưỡng rõ.",
-        "The review flag applies to the whole word. Each syllable reached the clear threshold.")}</p>}
+    {uncertain && <p className="muted">{t(
+      "Các âm tiết đạt ngưỡng rõ. Đánh giá cả từ còn chưa đủ chắc để chỉ ra một lỗi cụ thể.",
+      "The syllables reached the clear threshold. The whole-word assessment is too uncertain to identify a specific issue.",
+    )}</p>}
     {word.syllables.length > 0 && <>
       <p className="muted mt-2">{t("Âm tiết và trọng âm", "Syllables and stress")}</p>
       <ol className="pronunciation-syllables">
@@ -92,14 +101,16 @@ function HighlightedWords({ text, words, select }: {
     {words.map((word) => {
       if (word.startChar < cursor || text.slice(word.startChar, word.endChar) !== word.text) return null;
       const before = text.slice(cursor, word.startChar);
-      const meaning = t(...labels[word.status]);
+      const uncertain = uncertainWord(word);
+      const meaning = uncertain ? t("Chưa xác định lỗi", "No specific issue identified") : t(...labels[word.status]);
+      const color = uncertain ? "unscored" : word.status;
       cursor = word.endChar;
       return <Fragment key={word.id}>
         {before}
         {select && word.status !== "unscored"
-          ? <button type="button" className="pronunciation-word" data-status={word.status}
+          ? <button type="button" className="pronunciation-word" data-status={color}
               title={meaning} aria-label={`${word.text} · ${meaning}`} onClick={() => select(word)}>{word.text}</button>
-          : <span className="pronunciation-word" data-status={word.status} title={meaning}>{word.text}</span>}
+          : <span className="pronunciation-word" data-status={color} title={meaning}>{word.text}</span>}
       </Fragment>;
     })}
     {text.slice(cursor)}
@@ -153,57 +164,23 @@ export function SpeakingPronunciation({ id, segments, audio, practiceEnabled }: 
   id: string; segments: Segment[]; audio: RefObject<HTMLAudioElement | null>; practiceEnabled: boolean;
 }) {
   const { t } = useLocale();
-  const [selection, setSelection] = useState<{ word: PronunciationWord; jump: boolean } | null>(null);
+  const [selected, setSelected] = useState<PronunciationWord | null>(null);
   const [practice, setPractice] = useState(false);
-  const detail = useRef<HTMLDivElement>(null);
   const playWord = useExcerptPlayback(audio);
-  const selected = selection?.word;
-  const hasSyllables = segments.some((part) => part.words.some((word) => word.syllables.length));
-  const flagged = segments.flatMap((part) => part.words.flatMap((word) =>
-    word.syllables.flatMap((syllable, index) => syllable.status === "review" || syllable.status === "focus"
-      ? [{ word, syllable, index }] : []),
-  )).sort((a, b) => Number(b.syllable.status === "focus") - Number(a.syllable.status === "focus"));
-
-  useEffect(() => {
-    if (selection?.jump) {
-      detail.current?.scrollIntoView({ block: "center" });
-      detail.current?.focus({ preventScroll: true });
-    }
-  }, [selection]);
 
   return <section className="pronunciation-review mt-4">
     <h3>{t("Phát âm trong bản ghi gốc", "Pronunciation in your recording")}</h3>
-    {hasSyllables && <section className="pronunciation-attention">
-      <h4>{t("Âm tiết cần chú ý", "Syllables to review")}</h4>
-      {flagged.length ? <ul>
-        {flagged.map(({ word, syllable, index }) => <li key={`${word.id}:${index}`}>
-          <button type="button" className="pronunciation-issue" onClick={() => {
-            setSelection({ word, jump: true });
-            setPractice(false);
-            playWord(syllable.startSeconds !== null ? syllable : word);
-          }}>
-            <strong lang="en">{word.text}</strong>
-            <span className="pronunciation-word" data-status={syllable.status}>
-              {t(`Âm tiết ${index + 1}`, `Syllable ${index + 1}`)} {syllableIpa(syllable)}
-            </span>
-            <span>{syllable.weakStress ? t("Luyện nhấn trọng âm", "Practise word stress")
-              : t(...labels[syllable.status])}</span>
-          </button>
-        </li>)}
-      </ul> : <p>{t("Chưa có âm tiết nào được đánh dấu trong các từ đã chấm.",
-        "No syllables were flagged in the assessed words.")}</p>}
-    </section>}
     <ul className="pronunciation-legend" aria-label={t("Chú giải", "Legend")}>
       {Object.entries(labels).map(([status, label]) =>
         <li className="pronunciation-word" data-status={status} key={status}>{t(...label)}</li>)}
     </ul>
     {segments.map((part) => <Fragment key={part.id}>
       <HighlightedWords text={part.text} words={part.words} select={(word) => {
-        setSelection({ word, jump: false });
+        setSelected(word);
         setPractice(false);
         playWord(word);
       }} />
-      {selected?.segmentId === part.id && <div ref={detail} tabIndex={-1} className="pronunciation-detail mt-3">
+      {selected?.segmentId === part.id && <div className="pronunciation-detail mt-3">
         <WordFeedback word={selected} play={playWord} />
         <div className="flex flex-wrap gap-2 mt-2">
           <Button variant="secondary" onClick={() => playWord(selected)}>{t("Nghe từ trong bài gốc", "Hear word in original")}</Button>
