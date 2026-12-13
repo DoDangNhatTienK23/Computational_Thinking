@@ -26,6 +26,7 @@ const nav = [
   { href: "/", label: "Tổng quan", en: "Overview" },
   { href: "/writing", label: "Viết", en: "Writing" },
   { href: "/speaking", label: "Nói", en: "Speaking" },
+  { href: "/listening", label: "Nghe", en: "Listening" },
   { href: "/plan", label: "Lộ trình", en: "Learning plan" },
 ];
 export function AppShell({ children, account, googleEnabled, onSignOut, signingOut }: {
@@ -38,6 +39,7 @@ export function AppShell({ children, account, googleEnabled, onSignOut, signingO
   const pathname = usePathname();
   const { profile } = useProfile();
   const inSpeaking = pathname.startsWith("/speaking");
+  const inListening = pathname.startsWith("/listening");
   const { language, t } = useLocale();
   const { session: writing } = useWritingSession();
   const { settingsOpen, setSettingsOpen, googleNotice, dismissNotice } = useAccountReturn();
@@ -89,8 +91,16 @@ export function AppShell({ children, account, googleEnabled, onSignOut, signingO
               <span>{t("Mục tiêu", "Target")}</span>
               <strong>{profile.targetBand.toFixed(1)}</strong>
             </button>
-            <Link href={inSpeaking ? "/speaking/prompts" : "/writing/prompts"} className="btn btn-primary header-write">
-              <Plus size={16} /> {inSpeaking ? t("Bài nói mới", "New recording") : t("Bài viết mới", "New essay")}
+            <Link
+              href={inSpeaking ? "/speaking/prompts" : inListening ? "/listening" : "/writing/prompts"}
+              className="btn btn-primary header-write"
+            >
+              <Plus size={16} />{" "}
+              {inSpeaking
+                ? t("Bài nói mới", "New recording")
+                : inListening
+                  ? t("Bài nghe mới", "New listening")
+                  : t("Bài viết mới", "New essay")}
             </Link>
             <span className="header-divider" />
             <button
@@ -152,7 +162,9 @@ export function AppShell({ children, account, googleEnabled, onSignOut, signingO
             {t("Không gian tự học", "Independent learning")}{" "}
             <span className="context-slash">/</span>
             <span className="context-detail">
-              IELTS Academic · Writing &amp; Speaking
+              {inListening
+                ? t("IELTS Academic · Luyện nghe", "IELTS Academic · Listening Practice")
+                : "IELTS Academic · Writing, Speaking & Listening"}
             </span>
           </span>
         </div>
