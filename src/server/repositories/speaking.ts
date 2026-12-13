@@ -139,12 +139,12 @@ const OWNED = "id = $1 AND status = 'running' AND retry_count = $2";
 
 /** Lưu bản chép lời và kết quả. Trả false nếu học viên đã xóa bản ghi hoặc lượt đã giao lại. */
 export async function completeAttempt(
-  db: Queryable, run: ClaimedAttempt, output: { transcript: string; result: unknown; model: string; latencyMs: number },
+  db: Queryable, run: ClaimedAttempt, output: { transcript: string; result: unknown; model: string; latencyMs: number; overallBand?: number | null },
 ): Promise<boolean> {
   const { rowCount } = await db.query(
     `UPDATE speaking_attempts SET status = 'succeeded', finished_at = now(), error_code = NULL,
-        transcript = $3, result_json = $4::jsonb, model = $5, latency_ms = $6 WHERE ${OWNED}`,
-    [run.id, run.retryCount, output.transcript, JSON.stringify(output.result), output.model, output.latencyMs],
+        transcript = $3, result_json = $4::jsonb, model = $5, latency_ms = $6, overall_band = $7 WHERE ${OWNED}`,
+    [run.id, run.retryCount, output.transcript, JSON.stringify(output.result), output.model, output.latencyMs, output.overallBand ?? null],
   );
   return (rowCount ?? 0) > 0;
 }

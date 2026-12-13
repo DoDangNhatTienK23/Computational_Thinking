@@ -141,7 +141,14 @@ Kiểm tra adapter website bằng `npm.cmd test`, parser và ranh giới API Pyt
 API thử nghiệm chạy riêng với Python 3.12 và Ollama. VieNeu-TTS v3 Turbo sinh sẵn
 audio tiếng Anh cho năm cue card. faster-whisper `small.en` chạy CPU INT8. Qwen3 4B
 Instruct chấm thử ba tiêu chí, trả góp ý và mốc trích dẫn từ transcript.
-Điểm phát âm và band tổng để trống. Band từng tiêu chí chưa được hiệu chuẩn.
+Có đánh dấu theo từ, âm tiết và từng âm trên bản ghi gốc và lượt luyện lại.
+Trên máy demo, đặt `$env:SPEAKING_PRONUNCIATION_PILOT = "1"` trước khi chạy
+`scripts.speaking_server` để bật PR thử nghiệm. Chỉ tính khi phát hiện ít nhất
+25 giây lời nói, có tối thiểu 45 từ căn âm hợp lệ ở ít nhất bốn đoạn, độ bao
+phủ ít nhất 70% và ít nhất bốn mẫu trọng âm chính. PR thử nghiệm kết hợp độ
+rõ của âm (50%), ngữ điệu và nhịp (35%) và trọng âm từ (15%). Ngưỡng đổi
+band hiện là quy tắc thử nghiệm, chờ đối chiếu với điểm giáo viên trên bài
+nói tự do. Khi đủ bốn điểm tiêu chí, worker ghi band ước lượng Part 2.
 
 Chạy các lệnh PowerShell sau từ thư mục gốc repo. Cần Internet lần đầu để cài
 gói và tải model. Các model và audio đề được lưu trong `tmp/speaking-ai`.
@@ -187,6 +194,16 @@ nói và ba band thử nghiệm. Phản hồi lỗi có `code` để gọi lại
 Khi một lượt đang được xử lý, lượt tiếp theo nhận HTTP 429. Dịch vụ nghe trên loopback,
 xử lý tại chỗ và không lưu lịch sử audio hoặc transcript. Có thể xem mô tả API ở
 `http://127.0.0.1:8002/openapi.json`.
+
+Để thử luyện phát âm trên web local, đặt `SPEAKING_PRACTICE_LOCAL=1` trong
+`.env.local`, chạy web và `npm run worker:speaking` trên cùng máy với AI.
+Nộp bài Part 2, mở lịch sử Speaking rồi bấm một từ trong bản ghi gốc.
+Chọn **Luyện đoạn này**, nghe giọng mẫu và thu lại hoặc chọn file âm thanh.
+API nội bộ `POST /api/speaking/part2/practice/reference` nhận trường `text`.
+`POST /api/speaking/part2/practice/score` nhận thêm trường `audio` (tối đa 15 giây).
+Phiên bản này giữ tiến độ và kết quả gần nhất trong tab đang dùng. Audio đọc
+lại chỉ giữ trong bộ nhớ để nghe. Kho model phát âm ở
+`tmp/speaking-ai/pronunciation`. [Giấy phép model và dữ liệu Pronunciada](https://github.com/moglearn/pronunciada/blob/main/docs/LICENSING.md)
 
 Kiểm thử và so sánh STT với bản chép tay. Mỗi mục trong manifest có dạng
 `{"audio":"sample.wav","text":"Reference transcript."}`, với đường dẫn audio

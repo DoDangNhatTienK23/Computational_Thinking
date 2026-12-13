@@ -12,10 +12,33 @@ export const speakingCriterionKeys = {
 export type SpeakingCriterionId = keyof typeof speakingCriterionKeys;
 
 export interface SpeakingSegment { id: number; startSeconds: number; endSeconds: number; text: string }
+export type PronunciationStatus = "clear" | "review" | "focus" | "unscored";
+export interface PronunciationSyllable {
+  ipa: string;
+  stress: number | null;
+  status: PronunciationStatus;
+  weakStress: boolean;
+  startSeconds: number | null;
+  endSeconds: number | null;
+  phones: { ipa: string; status: PronunciationStatus }[];
+}
+export interface PronunciationWord {
+  id: string;
+  segmentId: number;
+  text: string;
+  startChar: number;
+  endChar: number;
+  startSeconds: number | null;
+  endSeconds: number | null;
+  status: PronunciationStatus;
+  reason: string | null;
+  targetPhone: string | null;
+  syllables: PronunciationSyllable[];
+}
 
 export interface SpeakingCriterion {
   id: SpeakingCriterionId;
-  /** null khi dịch vụ không chấm tiêu chí này (hiện là phát âm). */
+  /** null khi chưa đủ điều kiện chấm tiêu chí này. */
   band: number | null;
   feedback: string | null;
   nextStep: string | null;
@@ -35,6 +58,60 @@ function segment(value: unknown): SpeakingSegment | null {
   const item = record(value);
   const id = number(item?.id), start = number(item?.startSeconds), end = number(item?.endSeconds), words = text(item?.text);
   return id === null || start === null || end === null || words === null ? null : { id, startSeconds: start, endSeconds: end, text: words };
+}
+
+function list(value: unknown): unknown[] {
+  return Array.isArray(value) ? value : [];
+}
+
+function pronunciationStatus(value: unknown): PronunciationStatus | null {
+  return value === "clear" || value === "review" || value === "focus" || value === "unscored" ? value : null;
+}
+
+function syllableDetail(value: unknown): PronunciationSyllable[] {
+  return list(value).flatMap((entry) => {
+    const part = record(entry);
+    const ipa = text(part?.ipa), status = pronunciationStatus(part?.status);
+    const start = number(part?.startSeconds), end = number(part?.endSeconds);
+    const playable = start !== null && end !== null && start >= 0 && end > start;
+    if (!ipa || !status) return [];
+    const phones = list(part?.phones).flatMap((entry) => {
+      const phone = record(entry);
+      const ipa = text(phone?.ipa), status = pronunciationStatus(phone?.status);
+      return ipa && status ? [{ ipa, status }] : [];
+    });
+    return [{
+      ipa, status, phones, stress: number(part?.stress), weakStress: part?.weakStress === true,
+      startSeconds: playable ? start : null, endSeconds: playable ? end : null,
+    }];
+  });
+}
+
+export function pronunciationWords(value: unknown): PronunciationWord[] {
+  return list(value).flatMap((entry) => {
+    const item = record(entry);
+    const id = text(item?.id), segmentId = number(item?.segmentId), word = text(item?.text);
+    const startChar = number(item?.startChar), endChar = number(item?.endChar);
+    const startSeconds = number(item?.startSeconds), endSeconds = number(item?.endSeconds);
+    const status = pronunciationStatus(item?.status);
+    if (!id || segmentId === null || !word || startChar === null || endChar === null ||
+        !Number.isInteger(startChar) || !Number.isInteger(endChar) || startChar < 0 || endChar <= startChar ||
+        !status) return [];
+    if (status !== "unscored" && (startSeconds === null || endSeconds === null || startSeconds < 0 || endSeconds <= startSeconds)) return [];
+    return [{ id, segmentId, text: word, startChar, endChar, startSeconds, endSeconds, status,
+      reason: text(item?.reason), targetPhone: text(item?.targetPhone), syllables: syllableDetail(item?.syllables) }];
+  });
+}
+
+export function speakingPronunciation(result: unknown) {
+  const root = record(result);
+  const detail = record(root?.pronunciationDetail);
+  const words = pronunciationWords(detail?.words);
+  const segments = list(root?.segments).map(segment).filter((part) => part !== null);
+  return segments.map((part) => ({
+    ...part, words: words.filter((word) => word.segmentId === part.id && part.text.slice(word.startChar, word.endChar) === word.text)
+      .sort((a, b) => a.startChar - b.startChar),
+  }));
 }
 
 export function speakingReport(result: unknown): SpeakingReport {

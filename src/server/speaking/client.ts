@@ -7,6 +7,7 @@ const ASSESS_TIMEOUT_MS = 240_000;
 
 const assessment = z.looseObject({
   transcript: z.string().min(1),
+  overallBand: z.number().min(1).max(9).multipleOf(0.5).nullable().optional(),
   criteria: z.looseObject({
     fluencyCoherence: z.looseObject({ band: z.number().min(0).max(9) }),
     lexicalResource: z.looseObject({ band: z.number().min(0).max(9) }),
@@ -21,7 +22,7 @@ export class SpeakingServiceError extends Error {
   }
 }
 
-export interface Assessment { transcript: string; result: unknown; model: string }
+export interface Assessment { transcript: string; result: unknown; model: string; overallBand: number | null }
 
 const extension = (mime: string) => (mime.includes("mp4") ? "mp4" : mime.includes("wav") ? "wav" : "webm");
 
@@ -54,7 +55,10 @@ export function createSpeakingClient(baseUrl: string) {
       }
       const parsed = assessment.safeParse(body);
       if (!parsed.success) throw new SpeakingServiceError("invalid_format", false);
-      return { transcript: parsed.data.transcript, result: parsed.data, model: `${parsed.data.models.stt} + ${parsed.data.models.grader}` };
+      return {
+        transcript: parsed.data.transcript, result: parsed.data, overallBand: parsed.data.overallBand ?? null,
+        model: `${parsed.data.models.stt} + ${parsed.data.models.grader}`,
+      };
     },
   };
 }

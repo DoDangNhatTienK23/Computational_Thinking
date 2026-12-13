@@ -6,6 +6,7 @@ import json
 import os
 import re
 from dataclasses import dataclass, replace
+from functools import cache
 from pathlib import Path
 from typing import Annotated
 from urllib.request import ProxyHandler, Request, build_opener
@@ -20,6 +21,8 @@ from faster_whisper import WhisperModel
 from faster_whisper.vad import VadOptions, get_speech_timestamps
 from huggingface_hub import snapshot_download
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
+
+from . import speaking_pronunciation as pronunciation
 
 SAMPLE_RATE = 16_000
 MAX_DURATION = 120
@@ -96,14 +99,14 @@ def load_asr(*, local_only=True):
 def prepare():
     print("Preparing faster-whisper small.en...", flush=True)
     load_asr(local_only=False)
+    print("Preparing pronunciation model...", flush=True)
+    pronunciation.load()
     missing = [card for card in CARDS.values() if not card.audio_path.is_file()]
     if not missing:
         return
 
-    from vieneu import Vieneu
-
     print("Preparing VieNeu-TTS v3 Turbo...", flush=True)
-    tts = Vieneu(mode="v3turbo", device="cpu", precision="int8")
+    tts = load_tts()
     missing[0].audio_path.parent.mkdir(parents=True, exist_ok=True)
     for card in missing:
         print(f"Synthesizing {card.id}...", flush=True)
@@ -112,7 +115,14 @@ def prepare():
         temp.replace(card.audio_path)
 
 
-def decode_audio(data: bytes) -> np.ndarray:
+@cache
+def load_tts():
+    from vieneu import Vieneu
+
+    return Vieneu(mode="v3turbo", device="cpu", precision="int8")
+
+
+def decode_audio(data: bytes, max_seconds=MAX_DURATION) -> np.ndarray:
     if not data:
         raise SpeakingError(422, "empty_audio", "Bản ghi trống.")
 
@@ -131,8 +141,8 @@ def decode_audio(data: bytes) -> np.ndarray:
                 for frame in frames:
                     samples += frame.samples
                     # Allow encoder padding at the end of a browser recording.
-                    if samples > int((MAX_DURATION + 0.25) * SAMPLE_RATE):
-                        raise SpeakingError(422, "audio_too_long", "Bài nói dài quá 120 giây.")
+                    if samples > int((max_seconds + 0.25) * SAMPLE_RATE):
+                        raise SpeakingError(422, "audio_too_long", f"Bản ghi dài quá {max_seconds} giây.")
                     chunks.append(frame.to_ndarray().reshape(-1))
 
             for frame in container.decode(stream):
@@ -144,17 +154,17 @@ def decode_audio(data: bytes) -> np.ndarray:
 
     if not chunks:
         raise SpeakingError(422, "empty_audio", "Bản ghi trống.")
-    audio = np.concatenate(chunks)[:MAX_DURATION * SAMPLE_RATE]
+    audio = np.concatenate(chunks)[:max_seconds * SAMPLE_RATE]
     if not np.isfinite(audio).all():
         raise SpeakingError(415, "invalid_audio", "Bản ghi có dữ liệu âm thanh không hợp lệ.")
     return audio
 
 
-def transcribe(asr, audio):
+def transcribe(asr, audio, *, word_times=False):
     segments, _ = asr.transcribe(
         audio, language="en", beam_size=3, vad_filter=True,
         vad_parameters={"min_silence_duration_ms": 500},
-        condition_on_previous_text=False,
+        condition_on_previous_text=False, word_timestamps=word_times,
     )
     clean_segments = []
     for segment in segments:
@@ -288,7 +298,7 @@ def grade_answer(card, segments, metrics):
     raise SpeakingError(502, "invalid_grade", "Mô hình trả kết quả chấm không hợp lệ.")
 
 
-def assess(asr, card, data):
+def assess(asr, card, data, pronunciation_scorer):
     audio = decode_audio(data)
     speech_ranges = get_speech_timestamps(
         audio, VadOptions(min_silence_duration_ms=500, speech_pad_ms=0),
@@ -296,7 +306,7 @@ def assess(asr, card, data):
     if sum(item["end"] - item["start"] for item in speech_ranges) < 4 * SAMPLE_RATE:
         raise SpeakingError(422, "insufficient_speech", "Chưa đủ lời nói rõ để chấm. Hãy thu lại.")
 
-    raw = transcribe(asr, audio)
+    raw = transcribe(asr, audio, word_times=True)
     segments = [
         {"id": i, "startSeconds": round(segment.start, 2),
          "endSeconds": round(segment.end, 2), "text": segment.text.strip()}
@@ -308,14 +318,19 @@ def assess(asr, card, data):
         raise SpeakingError(422, "unclear_transcript", "Nhận dạng được quá ít lời nói rõ. Hãy thu lại.")
 
     criteria = grade_answer(card, segments, metrics)
+    detail = pronunciation.open_response(pronunciation_scorer, audio, segments, raw, metrics["detectedSpeechSeconds"])
     criteria["pronunciation"] = {
-        "status": "not_assessed", "band": None, "feedback": None,
+        "status": "experimental" if detail["band"] is not None else "word_feedback",
+        "band": detail["band"], "feedback": None,
         "nextStep": None, "evidence": [],
     }
+    overall = pronunciation.overall_band(criteria)
     return {
         "promptId": card.id, "transcript": transcript, "segments": segments,
-        "metrics": metrics, "criteria": criteria, "overallBand": None,
-        "rubricVersion": RUBRIC_VERSION,
+        "metrics": metrics, "criteria": criteria, "overallBand": overall,
+        "overallBandReason": detail["bandReason"],
+        "pronunciationDetail": detail,
+        "rubricVersion": RUBRIC_VERSION, "reportVersion": 3,
         "models": {"stt": ASR_REPO, "grader": GRADER_MODEL},
     }
 
