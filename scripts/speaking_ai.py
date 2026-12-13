@@ -318,18 +318,19 @@ def assess(asr, card, data, pronunciation_scorer):
         raise SpeakingError(422, "unclear_transcript", "Nhận dạng được quá ít lời nói rõ. Hãy thu lại.")
 
     criteria = grade_answer(card, segments, metrics)
-    detail = pronunciation.open_response(pronunciation_scorer, audio, segments, raw)
+    detail = pronunciation.open_response(pronunciation_scorer, audio, segments, raw, metrics["detectedSpeechSeconds"])
     criteria["pronunciation"] = {
-        "status": "word_feedback", "band": None, "feedback": None,
+        "status": "experimental" if detail["band"] is not None else "word_feedback",
+        "band": detail["band"], "feedback": None,
         "nextStep": None, "evidence": [],
     }
     overall = pronunciation.overall_band(criteria)
     return {
         "promptId": card.id, "transcript": transcript, "segments": segments,
         "metrics": metrics, "criteria": criteria, "overallBand": overall,
-        "overallBandReason": "pronunciation_calibration_pending" if overall is None else None,
+        "overallBandReason": detail["bandReason"],
         "pronunciationDetail": detail,
-        "rubricVersion": RUBRIC_VERSION, "reportVersion": 2,
+        "rubricVersion": RUBRIC_VERSION, "reportVersion": 3,
         "models": {"stt": ASR_REPO, "grader": GRADER_MODEL},
     }
 

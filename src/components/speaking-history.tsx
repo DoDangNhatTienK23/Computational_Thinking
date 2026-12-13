@@ -73,23 +73,27 @@ function RecordingResult({ item, practiceEnabled }: { item: SpeakingAttemptView;
   const audio = useRef<HTMLAudioElement>(null);
   const segments = speakingPronunciation(item.result);
   const hasWords = segments.some((segment) => segment.words.length > 0);
+  const pr = speakingReport(item.result).criteria.find((criterion) => criterion.id === "PR")?.band;
   return <>
     <audio ref={audio} controls preload="none" src={`/api/speaking/${item.id}/audio`} className="mt-3" />
+    {item.overallBand !== null && <p className="mt-2">
+      <strong>{t("Band ước lượng Part 2", "Estimated Part 2 band")} · {item.overallBand.toFixed(1)}</strong>
+      {pr != null && <> · {t("PR thử nghiệm", "Experimental PR")} {pr.toFixed(1)}</>}
+    </p>}
     {hasWords ? <SpeakingPronunciation id={item.id} audio={audio} segments={segments} practiceEnabled={practiceEnabled} />
       : item.transcript && <details className="mt-3" open={item.status === "succeeded"}>
           <summary>{t("Bản chép lời", "Transcript")}</summary>
           <p className="essay-font whitespace-pre-wrap mt-2" lang="en">{item.transcript}</p>
         </details>}
-    {item.status === "succeeded" && <Report result={item.result} overallBand={item.overallBand} hasWords={hasWords} />}
+    {item.status === "succeeded" && <Report result={item.result} hasWords={hasWords} />}
   </>;
 }
 
-function Report({ result, overallBand, hasWords }: { result: unknown; overallBand: number | null; hasWords: boolean }) {
+function Report({ result, hasWords }: { result: unknown; hasWords: boolean }) {
   const { language, t } = useLocale();
   const { criteria, metrics } = speakingReport(result);
   return (
     <div className="mt-4">
-      {overallBand !== null && <p><strong>{t("Band ước lượng Part 2", "Estimated Part 2 band")} · {overallBand.toFixed(1)}</strong></p>}
       {metrics && <p className="muted text-sm">
         {metrics.wordCount} {t("từ", "words")} · {metrics.wordsPerMinute} {t("từ/phút", "words per minute")} · {metrics.longPauses} {t("lần ngừng từ 1 giây trở lên", "pauses of 1 second or longer")}
       </p>}
@@ -100,9 +104,11 @@ function Report({ result, overallBand, hasWords }: { result: unknown; overallBan
             <h3>{item.id} · {t(...criterionNames[item.id])}</h3>
             {item.band === null
               ? <p className="muted mt-2">{item.id === "PR" && hasWords
-                ? t("Xem góp ý theo từ ở bản ghi gốc. Band phát âm đang chờ hiệu chuẩn.", "See word feedback on your original recording. The pronunciation band is awaiting calibration.")
+                ? t("Xem góp ý phát âm ở bản ghi gốc. Band thử nghiệm cần đủ đoạn nói rõ để chấm.", "See pronunciation feedback above. An experimental band requires enough clear speech.")
                 : t("Chưa chấm trong bản thử nghiệm này.", "Not assessed in this experimental version.")}</p>
-              : <p className="mt-2"><strong>{t("Band ước lượng", "Estimated band")}: {item.band.toFixed(1)}</strong></p>}
+              : <p className="mt-2"><strong>{item.id === "PR"
+                ? t("Band PR thử nghiệm", "Experimental PR band")
+                : t("Band ước lượng", "Estimated band")}: {item.band.toFixed(1)}</strong></p>}
             {item.feedback && <p className="mt-2" lang="vi">{item.feedback}</p>}
             {item.nextStep && <p className="mt-2"><strong>{t("Luyện tiếp:", "Next step:")}</strong> <span lang="vi">{item.nextStep}</span></p>}
             {item.evidence.map((part) => (

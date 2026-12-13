@@ -2,6 +2,7 @@ import io
 import json
 import unittest
 import wave
+import os
 from dataclasses import dataclass
 from unittest.mock import Mock, patch
 
@@ -23,6 +24,17 @@ def silent_wav(seconds):
 
 
 class SpeakingTest(unittest.TestCase):
+    def test_local_pronunciation_band_requires_opt_in_and_enough_evidence(self):
+        words = [{"syllables": [{"stress": 1, "stressProbability": 0.8}]}] * 60
+        parts = [(12, 0.8, 0.8)] * 4
+        with patch.dict(os.environ, {"SPEAKING_PRONUNCIATION_PILOT": "0"}):
+            self.assertIsNone(ai.pronunciation.experimental_band(words, parts, 40)["band"])
+        with patch.dict(os.environ, {"SPEAKING_PRONUNCIATION_PILOT": "1"}):
+            self.assertEqual(ai.pronunciation.experimental_band(words, parts, 40)["band"], 7)
+            result = ai.pronunciation.experimental_band(words, parts, 15)
+            self.assertIsNone(result["band"])
+            self.assertEqual(result["bandReason"], "pronunciation_insufficient_evidence")
+
     def test_overall_band_waits_for_all_criteria_and_rounds_half_up(self):
         bands = {name: {"band": 7} for name in ai.Grade.model_fields}
         bands["fluencyCoherence"]["band"] = 6

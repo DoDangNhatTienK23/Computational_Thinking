@@ -5,6 +5,7 @@ import { useLocale } from "./locale";
 import { Button } from "./ui";
 import {
   pronunciationWords, type PronunciationStatus, type PronunciationWord, type SpeakingSegment,
+  type PronunciationSyllable,
 } from "@/domain/speaking-result";
 
 type Segment = SpeakingSegment & { words: PronunciationWord[] };
@@ -34,12 +35,43 @@ function previousPractice(id: string, target: PronunciationWord): {
   return null;
 }
 
-function WordFeedback({ word }: { word: PronunciationWord }) {
+type AudioRange = Pick<PronunciationSyllable, "startSeconds" | "endSeconds">;
+
+function WordFeedback({ word, play }: { word: PronunciationWord; play?: (range: AudioRange) => void }) {
   const { t } = useLocale();
   return <>
     <p><strong lang="en">{word.text}</strong> · {t(...labels[word.status])}</p>
     {word.targetPhone && <p>{t("Âm cần chú ý", "Sound to focus on")} <span lang="en">/{word.targetPhone}/</span></p>}
     {word.reason === "stress" && <p>{t("Nghe lại vị trí nhấn trong từ này.", "Listen to the stress in this word.")}</p>}
+    {word.status === "review" && word.syllables.length > 0 && word.syllables.every((part) => part.status === "clear") &&
+      <p className="muted">{t("Gợi ý nghe lại áp dụng cho cả từ. Từng âm tiết đã đạt ngưỡng rõ.",
+        "The review flag applies to the whole word. Each syllable reached the clear threshold.")}</p>}
+    {word.syllables.length > 0 && <>
+      <p className="muted mt-2">{t("Âm tiết và trọng âm", "Syllables and stress")}</p>
+      <ol className="pronunciation-syllables">
+        {word.syllables.map((syllable, index) => {
+          const ipa = `${syllable.stress === 1 ? "ˈ" : syllable.stress === 2 ? "ˌ" : ""}${syllable.ipa}`;
+          return <li key={index}>
+            <div className="pronunciation-word" data-status={syllable.status}>
+              {play && syllable.startSeconds !== null ? <button type="button" className="pronunciation-syllable-play"
+                aria-label={t(`Nghe âm tiết ${index + 1} /${ipa}/`, `Hear syllable ${index + 1} /${ipa}/`)}
+                onClick={() => play(syllable)}>/{ipa}/</button> : <strong>/{ipa}/</strong>}
+              <span>{t(...labels[syllable.status])}</span>
+            </div>
+            {syllable.phones.length > 0 && <div className="pronunciation-sounds"
+              aria-label={t("Từng âm", "Individual sounds")}>
+              {syllable.phones.map((phone, index) => <span key={index} className="pronunciation-word"
+                data-status={phone.status} title={t(...labels[phone.status])}>
+                /{phone.ipa}/<span className="sr-only"> {t(...labels[phone.status])}</span>
+              </span>)}
+            </div>}
+            {syllable.stress === 1 && <small>{syllable.weakStress
+              ? t("Luyện nhấn âm này", "Practise stressing this syllable")
+              : t("Trọng âm chính", "Primary stress")}</small>}
+          </li>;
+        })}
+      </ol>
+    </>}
   </>;
 }
 
@@ -68,14 +100,9 @@ function HighlightedWords({ text, words, select }: {
   </p>;
 }
 
-export function SpeakingPronunciation({ id, segments, audio, practiceEnabled }: {
-  id: string; segments: Segment[]; audio: RefObject<HTMLAudioElement | null>; practiceEnabled: boolean;
-}) {
-  const { t } = useLocale();
-  const [selected, setSelected] = useState<PronunciationWord | null>(null);
-  const [practice, setPractice] = useState(false);
-  const segment = segments.find((item) => item.id === selected?.segmentId);
+function useExcerptPlayback(audio: RefObject<HTMLAudioElement | null>, source?: string) {
   const playbackUntil = useRef<number | null>(null);
+  const frame = useRef<number | null>(null);
 
   useEffect(() => {
     const player = audio.current;
@@ -86,42 +113,64 @@ export function SpeakingPronunciation({ id, segments, audio, practiceEnabled }: 
         player.pause();
       }
     };
-    const clearRange = () => { playbackUntil.current = null; };
+    const clearRange = () => {
+      playbackUntil.current = null;
+      if (frame.current !== null) cancelAnimationFrame(frame.current);
+      frame.current = null;
+    };
     player.addEventListener("timeupdate", stopAtEnd);
     player.addEventListener("pause", clearRange);
     return () => {
+      clearRange();
       player.removeEventListener("timeupdate", stopAtEnd);
       player.removeEventListener("pause", clearRange);
     };
-  }, [audio]);
+  }, [audio, source]);
 
-  function playWord(word: PronunciationWord) {
+  return (range: AudioRange) => {
     const player = audio.current;
-    if (!player || word.startSeconds === null || word.endSeconds === null) return;
-    player.currentTime = word.startSeconds;
-    playbackUntil.current = word.endSeconds;
+    if (!player || range.startSeconds === null || range.endSeconds === null) return;
+    if (frame.current !== null) cancelAnimationFrame(frame.current);
+    player.currentTime = range.startSeconds;
+    playbackUntil.current = range.endSeconds;
+    const tick = () => {
+      if (playbackUntil.current === null) return;
+      if (player.currentTime >= playbackUntil.current) { player.pause(); return; }
+      frame.current = requestAnimationFrame(tick);
+    };
+    frame.current = requestAnimationFrame(tick);
     void player.play().catch(() => { playbackUntil.current = null; });
-  }
+  };
+}
 
+export function SpeakingPronunciation({ id, segments, audio, practiceEnabled }: {
+  id: string; segments: Segment[]; audio: RefObject<HTMLAudioElement | null>; practiceEnabled: boolean;
+}) {
+  const { t } = useLocale();
+  const [selected, setSelected] = useState<PronunciationWord | null>(null);
+  const [practice, setPractice] = useState(false);
+  const playWord = useExcerptPlayback(audio);
   return <section className="pronunciation-review mt-4">
     <h3>{t("Phát âm trong bản ghi gốc", "Pronunciation in your recording")}</h3>
     <ul className="pronunciation-legend" aria-label={t("Chú giải", "Legend")}>
       {Object.entries(labels).map(([status, label]) =>
         <li className="pronunciation-word" data-status={status} key={status}>{t(...label)}</li>)}
     </ul>
-    {segments.map((part) => <HighlightedWords key={part.id} text={part.text} words={part.words} select={(word) => {
-      setSelected(word);
-      setPractice(false);
-      playWord(word);
-    }} />)}
-    {selected && segment && <div className="pronunciation-detail mt-3">
-      <WordFeedback word={selected} />
-      <div className="flex flex-wrap gap-2 mt-2">
-        <Button variant="secondary" onClick={() => playWord(selected)}>{t("Nghe từ trong bài gốc", "Hear word in original")}</Button>
-        {practiceEnabled && <Button onClick={() => setPractice(true)}>{t("Luyện đoạn này", "Practise this excerpt")}</Button>}
-      </div>
-      {practice && <Practice key={selected.id} id={id} segment={segment} target={selected} />}
-    </div>}
+    {segments.map((part) => <Fragment key={part.id}>
+      <HighlightedWords text={part.text} words={part.words} select={(word) => {
+        setSelected(word);
+        setPractice(false);
+        playWord(word);
+      }} />
+      {selected?.segmentId === part.id && <div className="pronunciation-detail mt-3">
+        <WordFeedback word={selected} play={playWord} />
+        <div className="flex flex-wrap gap-2 mt-2">
+          <Button variant="secondary" onClick={() => playWord(selected)}>{t("Nghe từ trong bài gốc", "Hear word in original")}</Button>
+          {practiceEnabled && <Button onClick={() => setPractice(true)}>{t("Luyện đoạn này", "Practise this excerpt")}</Button>}
+        </div>
+        {practice && <Practice key={selected.id} id={id} segment={part} target={selected} />}
+      </div>}
+    </Fragment>)}
   </section>;
 }
 
@@ -138,6 +187,8 @@ function Practice({ id, segment, target }: { id: string; segment: Segment; targe
   const [error, setError] = useState("");
   const [referenceUrl, setReferenceUrl] = useState("");
   const [retryUrl, setRetryUrl] = useState("");
+  const retryAudio = useRef<HTMLAudioElement>(null);
+  const playRetry = useExcerptPlayback(retryAudio, retryUrl);
   const recorder = useRef<MediaRecorder | null>(null);
   const mic = useRef<MediaStream | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -274,8 +325,8 @@ function Practice({ id, segment, target }: { id: string; segment: Segment; targe
       </>}
       <p className="muted">{t("Lượt mới nhất", "Latest attempt")}</p>
       <HighlightedWords text={text.trim().replace(/\s+/g, " ")} words={words} select={setRetryWord} />
-      {retryUrl && <audio controls src={retryUrl} aria-label={t("Nghe lượt đọc lại", "Hear your retry")} />}
-      {retryWord && <WordFeedback word={retryWord} />}
+      {retryUrl && <audio ref={retryAudio} controls src={retryUrl} aria-label={t("Nghe lượt đọc lại", "Hear your retry")} />}
+      {retryWord && <WordFeedback word={retryWord} play={retryUrl ? playRetry : undefined} />}
       {streak >= 2 && <p><strong>{t("Đạt đoạn này", "Excerpt passed")}</strong></p>}
       {streak < 2 && tries >= 3 && <p>{t("Thử luyện riêng từ được đánh dấu rồi đọc lại cả câu.", "Practise the marked word on its own, then read the whole excerpt again.")}</p>}
     </div>}

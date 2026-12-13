@@ -4887,3 +4887,29 @@ svg {
 
 .pronunciation-upload { display: grid; align-content: center; max-width: 100%; }
 .pronunciation-upload input { max-width: 100%; }
+
+.pronunciation-syllables {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+  list-style: none;
+  padding: 0;
+  margin: .35rem 0;
+}
+
+.pronunciation-syllables > li {
+  padding: .4rem;
+  border: 1px solid light-dark(#d3ded8, #3e4d46);
+  border-radius: .4rem;
+}
+
+.pronunciation-syllables > li > div:first-child {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: .35rem;
+  font-size: .85rem;
+}
+
+.pronunciation-syllable-play { font-weight: 700; text-decoration: underline; }
+.pronunciation-sounds { display: flex; gap: .2rem; margin-block: .25rem; font-size: .83rem; }
