@@ -3,7 +3,7 @@
 import { useLocale } from "./locale";
 import { skills, skillIds, type SkillSummary } from "@/domain/skills";
 
-const colors = { writing: "var(--chart-1)", speaking: "var(--chart-2)" } as const;
+const colors = { writing: "var(--chart-1)", speaking: "var(--chart-2)", listening: "var(--chart-3)" } as const;
 const W = 720, H = 260, LEFT = 40, RIGHT = 20, TOP = 16, BOTTOM = 30;
 
 /** Band ước lượng theo thời gian, mỗi kỹ năng một đường. Chỉ dùng bài của chính người học đã có điểm. */

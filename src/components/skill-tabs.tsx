@@ -7,10 +7,7 @@ import { skills, type SkillId } from "@/domain/skills";
 
 interface Tab { href: string; vi: string; en: string; /** Các tiền tố địa chỉ cũng thuộc mục này. */ also?: string[] }
 
-/** Listening có thanh mục riêng nhưng chưa nằm trong các phần tổng hợp dùng `skills`. */
-type TabGroup = SkillId | "listening";
-
-const tabs: Record<TabGroup, Tab[]> = {
+const tabs: Record<SkillId, Tab[]> = {
   writing: [
     { href: "/writing", vi: "Tổng quan", en: "Overview" },
     { href: "/writing/prompts", vi: "Đề", en: "Prompts" },
@@ -35,14 +32,12 @@ const tabs: Record<TabGroup, Tab[]> = {
   ],
 };
 
-const listeningGroup = { route: "/listening", name: "Nghe", en: "Listening" };
-
 /** Thanh mục con của một kỹ năng. Các kỹ năng dùng cùng thứ tự: Tổng quan, Đề, làm bài, Lịch sử, rồi phần riêng. */
-export function SkillTabs({ skill }: { skill: TabGroup }) {
+export function SkillTabs({ skill }: { skill: SkillId }) {
   const pathname = usePathname();
   const { t } = useLocale();
   const list = tabs[skill];
-  const info = skill === "listening" ? listeningGroup : skills[skill];
+  const info = skills[skill];
   const active = (tab: Tab) => {
     const prefixes = [tab.href, ...(tab.also ?? [])];
     // Mục gốc của kỹ năng chỉ sáng khi đúng địa chỉ đó, các mục khác sáng cả với trang con.
