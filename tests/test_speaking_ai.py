@@ -100,6 +100,15 @@ class SpeakingTest(unittest.TestCase):
         self.assertEqual(response.status_code, 404)
         self.assertEqual(response.json()["code"], "unknown_prompt")
 
+    def test_practice_token_is_checked_before_processing(self):
+        client = TestClient(server.app, base_url="http://127.0.0.1:8002")
+        path = f"{ai.BASE_ROUTE}/practice/reference"
+        with patch.dict(os.environ, {"SPEAKING_PRACTICE_TOKEN": "test-token"}):
+            self.assertEqual(client.post(path).status_code, 401)
+            self.assertEqual(client.post(path, headers={"Authorization": "Bearer wrong"}).status_code, 401)
+            response = client.post(path, headers={"Authorization": "Bearer test-token"})
+            self.assertEqual(response.status_code, 422)  # Authenticated, then rejected for missing text.
+
     def test_benchmark_counts_word_edits(self):
         self.assertEqual(word_errors(words("I'm at the park."), words("I’m in the park now")), 2)
 

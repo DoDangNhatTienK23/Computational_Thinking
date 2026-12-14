@@ -4,6 +4,8 @@ from contextlib import asynccontextmanager
 from io import BytesIO
 from typing import Annotated
 import logging
+from hmac import compare_digest
+import os
 from threading import Lock
 
 from fastapi import FastAPI, File, Form, Request, UploadFile
@@ -14,6 +16,9 @@ import soundfile
 from . import speaking_ai as ai
 
 logger = logging.getLogger(__name__)
+LOOPBACK_HOSTS = ["127.0.0.1", "localhost"]
+PRACTICE_HOST = os.environ.get("SPEAKING_PRACTICE_PUBLIC_HOST", "").strip().lower()
+PRACTICE_PATHS = {f"{ai.BASE_ROUTE}/practice/reference", f"{ai.BASE_ROUTE}/practice/score"}
 
 
 @asynccontextmanager
@@ -39,6 +44,15 @@ def failure(status, code, message):
 
 @app.middleware("http")
 async def check_upload(request: Request, call_next):
+    practice = request.method == "POST" and request.url.path in PRACTICE_PATHS
+    public = request.url.hostname not in LOOPBACK_HOSTS
+    if public and not practice:
+        return failure(404, "not_found", "Không tìm thấy đường dẫn.")
+    token = os.environ.get("SPEAKING_PRACTICE_TOKEN", "").strip()
+    if practice and (public or token):
+        received = request.headers.get("authorization", "")
+        if not token or not compare_digest(received.encode(), f"Bearer {token}".encode()):
+            return failure(401, "unauthenticated", "Yêu cầu luyện tập chưa được xác thực.")
     if request.method == "POST" and request.url.path.startswith(f"{ai.BASE_ROUTE}/"):
         origin = request.headers.get("origin")
         if origin is not None and origin != str(request.base_url).rstrip("/"):
@@ -52,7 +66,7 @@ async def check_upload(request: Request, call_next):
     return await call_next(request)
 
 
-app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=LOOPBACK_HOSTS + ([PRACTICE_HOST] if PRACTICE_HOST else []))
 
 
 @app.exception_handler(ai.SpeakingError)

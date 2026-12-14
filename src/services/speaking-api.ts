@@ -10,6 +10,10 @@ async function call(url: string, init?: RequestInit) {
 export async function fetchSpeakingAttempts(): Promise<SpeakingAttemptView[]> {
   return (await call("/api/speaking")).attempts;
 }
+
+export async function fetchSpeakingAttempt(id: string, signal: AbortSignal): Promise<SpeakingAttemptView> {
+  return (await call(`/api/speaking/${id}`, { signal })).attempt;
+}
 export async function sendSpeakingAttempt(form: FormData) {
   return call("/api/speaking", { method: "POST", body: form });
 }

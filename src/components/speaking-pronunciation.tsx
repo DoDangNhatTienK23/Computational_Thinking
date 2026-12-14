@@ -4,11 +4,9 @@ import { Fragment, useEffect, useRef, useState, type RefObject } from "react";
 import { useLocale } from "./locale";
 import { Button } from "./ui";
 import {
-  pronunciationWords, type PronunciationStatus, type PronunciationWord, type SpeakingSegment,
-  type PronunciationSyllable,
+  pronunciationWords, speakingPronunciationSentences, type PronunciationStatus, type PronunciationWord,
+  type PronunciationSyllable, type SpeakingPronunciationSegment,
 } from "@/domain/speaking-result";
-
-type Segment = SpeakingSegment & { words: PronunciationWord[] };
 
 const labels: Record<PronunciationStatus, [string, string]> = {
   clear: ["Rõ", "Clear"],
@@ -161,38 +159,55 @@ function useExcerptPlayback(audio: RefObject<HTMLAudioElement | null>, source?: 
 }
 
 export function SpeakingPronunciation({ id, segments, audio, practiceEnabled }: {
-  id: string; segments: Segment[]; audio: RefObject<HTMLAudioElement | null>; practiceEnabled: boolean;
+  id: string; segments: SpeakingPronunciationSegment[]; audio: RefObject<HTMLAudioElement | null>; practiceEnabled: boolean;
 }) {
   const { t } = useLocale();
-  const [selected, setSelected] = useState<PronunciationWord | null>(null);
+  const [selected, setSelected] = useState<{ word: PronunciationWord; segment: SpeakingPronunciationSegment } | null>(null);
   const [practice, setPractice] = useState(false);
   const playWord = useExcerptPlayback(audio);
 
+  function selectWord(displayWord: PronunciationWord) {
+    const segment = segments.find((part) => part.id === displayWord.segmentId);
+    const word = segment?.words.find((entry) => entry.id === displayWord.id);
+    if (!segment || !word) return;
+    setSelected({ word, segment });
+    setPractice(false);
+    playWord(word);
+  }
+
   return <section className="pronunciation-review mt-4">
     <h3>{t("Phát âm trong bản ghi gốc", "Pronunciation in your recording")}</h3>
-    <ul className="pronunciation-legend" aria-label={t("Chú giải", "Legend")}>
-      {Object.entries(labels).map(([status, label]) =>
-        <li className="pronunciation-word" data-status={status} key={status}>{t(...label)}</li>)}
-    </ul>
-    {segments.map((part) => <Fragment key={part.id}>
-      <HighlightedWords text={part.text} words={part.words} select={(word) => {
-        setSelected(word);
-        setPractice(false);
-        playWord(word);
-      }} />
-      {selected?.segmentId === part.id && <div className="pronunciation-detail mt-3">
-        <WordFeedback word={selected} play={playWord} />
-        <div className="flex flex-wrap gap-2 mt-2">
-          <Button variant="secondary" onClick={() => playWord(selected)}>{t("Nghe từ trong bài gốc", "Hear word in original")}</Button>
-          {practiceEnabled && <Button onClick={() => setPractice(true)}>{t("Luyện đoạn này", "Practise this excerpt")}</Button>}
-        </div>
-        {practice && <Practice key={selected.id} id={id} segment={part} target={selected} />}
-      </div>}
-    </Fragment>)}
+    <div className="pronunciation-layout">
+      <div className="pronunciation-transcript">
+        {speakingPronunciationSentences(segments).map((sentence, index) => <Fragment key={index}>
+          <HighlightedWords text={sentence.text} words={sentence.words} select={selectWord} />
+          {selected && sentence.words.some((word) => word.id === selected.word.id) && <div className="pronunciation-detail mt-3">
+            <WordFeedback word={selected.word} play={playWord} />
+            <div className="flex flex-wrap gap-2 mt-2">
+              <Button variant="secondary" onClick={() => playWord(selected.word)}>{t("Nghe từ trong bài gốc", "Hear word in original")}</Button>
+              {practiceEnabled && <Button onClick={() => setPractice(true)}>{t("Luyện đoạn này", "Practise this excerpt")}</Button>}
+            </div>
+            {practice && <Practice key={selected.word.id} id={id} segment={selected.segment} target={selected.word} />}
+          </div>}
+        </Fragment>)}
+      </div>
+      <aside className="pronunciation-key" aria-label={t("Chú giải phát âm", "Pronunciation key")}>
+        <h4>{t("Chú giải màu", "Colour key")}</h4>
+        <ul className="pronunciation-legend" role="list">
+          {Object.entries(labels).map(([status, label]) => <li key={status}>
+            <span className="pronunciation-word pronunciation-swatch" data-status={status} aria-hidden="true" />
+            {t(...label)}
+          </li>)}
+        </ul>
+        <p className="muted">{practiceEnabled
+          ? t("Chọn một từ đã chấm để nghe và luyện lại.", "Select an assessed word to listen and practise.")
+          : t("Chọn một từ đã chấm để nghe lại.", "Select an assessed word to hear it again.")}</p>
+      </aside>
+    </div>
   </section>;
 }
 
-function Practice({ id, segment, target }: { id: string; segment: Segment; target: PronunciationWord }) {
+function Practice({ id, segment, target }: { id: string; segment: SpeakingPronunciationSegment; target: PronunciationWord }) {
   const { t } = useLocale();
   const [saved] = useState(() => previousPractice(id, target));
   const [text, setText] = useState(saved?.text ?? segment.text);

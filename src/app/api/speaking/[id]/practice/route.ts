@@ -2,12 +2,15 @@ import { failure, withLearner } from "@/server/api";
 import { getPool } from "@/server/db";
 import { speakingPronunciation } from "@/domain/speaking-result";
 import { viewAttempt } from "@/server/repositories/speaking";
+import { speakingPracticeConfig } from "@/server/speaking/practice-config";
 
+export const maxDuration = 60;
 type Context = { params: Promise<{ id: string }> };
 
 export async function POST(request: Request, { params }: Context) {
   return withLearner(request, async (userId) => {
-    if (process.env.SPEAKING_PRACTICE_LOCAL !== "1")
+    const config = speakingPracticeConfig();
+    if (!config)
       return failure(404, "not_found", "Không tìm thấy bản ghi.");
     const size = Number(request.headers.get("content-length"));
     if (!Number.isSafeInteger(size) || size <= 0 || size > 2 * 1024 * 1024)
@@ -28,12 +31,9 @@ export async function POST(request: Request, { params }: Context) {
     const body = new FormData();
     body.set("text", text);
     if (audio instanceof File) body.set("audio", audio);
-    const base = (process.env.SPEAKING_AI_URL || "http://127.0.0.1:8002").replace(/\/+$/, "");
-    const url = new URL(base);
-    if (!["127.0.0.1", "localhost"].includes(url.hostname))
-      return failure(503, "unavailable", "Máy chủ chưa xử lý được. Hãy thử lại.");
-    const response = await fetch(`${base}/api/speaking/part2/practice/${audio ? "score" : "reference"}`, {
-      method: "POST", body, signal: AbortSignal.timeout(45_000),
+    const response = await fetch(`${config.base}/api/speaking/part2/practice/${audio ? "score" : "reference"}`, {
+      method: "POST", body, redirect: "error", signal: AbortSignal.timeout(45_000),
+      headers: config.token ? { Authorization: `Bearer ${config.token}` } : undefined,
     });
     if (!response.ok) {
       const detail = await response.json().catch(() => null);

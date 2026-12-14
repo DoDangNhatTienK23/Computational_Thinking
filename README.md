@@ -142,11 +142,11 @@ API thử nghiệm chạy riêng với Python 3.12 và Ollama. VieNeu-TTS v3 Tur
 audio tiếng Anh cho năm cue card. faster-whisper `small.en` chạy CPU INT8. Qwen3 4B
 Instruct chấm thử ba tiêu chí, trả góp ý và mốc trích dẫn từ transcript.
 Có đánh dấu theo từ, âm tiết và từng âm trên bản ghi gốc và lượt luyện lại.
-Trên máy demo, đặt `$env:SPEAKING_PRONUNCIATION_PILOT = "1"` trước khi chạy
-`scripts.speaking_server` để bật PR thử nghiệm. Chỉ tính khi phát hiện ít nhất
+Trên máy AI, đặt `$env:SPEAKING_PRONUNCIATION_PILOT = "1"` trước khi chạy
+`scripts.speaking_server` để bật band PR ước lượng. Chỉ tính khi phát hiện ít nhất
 25 giây lời nói, có tối thiểu 45 từ căn âm hợp lệ ở ít nhất bốn đoạn, độ bao
-phủ ít nhất 70% và ít nhất bốn mẫu trọng âm chính. PR thử nghiệm kết hợp độ
-rõ của âm (50%), ngữ điệu và nhịp (35%) và trọng âm từ (15%). Ngưỡng đổi
+phủ ít nhất 70% và ít nhất bốn mẫu trọng âm chính. Band PR kết hợp độ rõ
+của âm (50%), ngữ điệu và nhịp (35%) và trọng âm từ (15%). Ngưỡng đổi
 band hiện là quy tắc thử nghiệm, chờ đối chiếu với điểm giáo viên trên bài
 nói tự do. Khi đủ bốn điểm tiêu chí, worker ghi band ước lượng Part 2.
 
@@ -234,6 +234,31 @@ Máy đó cần `.env.local` có `DATABASE_URL`, và database đã chạy `datab
 Worker lấy bản ghi đang chờ, gửi cho dịch vụ rồi lưu bản chép lời và điểm. Dịch vụ không có token và chỉ
 nghe trên loopback, nên worker phải chạy cùng máy. Năm đề trên web (`src/data/speaking-prompts.ts`) phải
 khớp `CARDS` trong `scripts/speaking_ai.py`.
+
+### Speaking trên Vercel
+
+1. Chạy các migration trong `database/migrations/` trên PostgreSQL mà web và worker dùng chung. Giữ Ollama, FastAPI và `npm run worker:speaking` chạy trên máy AI. Worker gọi `SPEAKING_AI_URL=http://127.0.0.1:8002`. Bật `SPEAKING_PRONUNCIATION_PILOT=1` trên FastAPI nếu muốn có band PR ước lượng.
+2. Để dùng **Luyện đoạn này** trên Vercel, tạo một hostname HTTPS riêng cho dịch vụ luyện phát âm. Proxy hoặc tunnel giữ nguyên header `Host`, chuyển tiếp duy nhất hai đường dẫn POST dưới đây tới FastAPI ở `127.0.0.1:8002`. Giữ cổng FastAPI và Ollama trên loopback.
+3. Trên Vercel, đặt `SPEAKING_PRACTICE_URL` thành origin HTTPS của proxy, ví dụ `https://speaking-ai.example.com`, và lưu `SPEAKING_PRACTICE_TOKEN` dưới dạng bí mật phía server. Đặt cùng token và `SPEAKING_PRACTICE_PUBLIC_HOST=speaking-ai.example.com` trong môi trường của tiến trình Python rồi khởi động lại. Dùng token dài, sinh ngẫu nhiên. Khi chạy web local cùng máy Python này, đặt cùng token trong `.env.local` nếu FastAPI đã bật token.
+
+Ví dụ cấu hình Caddy trên máy có FastAPI:
+
+```caddyfile
+speaking-ai.example.com {
+    @practice {
+        method POST
+        path /api/speaking/part2/practice/reference /api/speaking/part2/practice/score
+    }
+    handle @practice {
+        reverse_proxy 127.0.0.1:8002
+    }
+    handle {
+        respond 404
+    }
+}
+```
+
+Bản ghi Part 2 giới hạn 4 MiB, còn mỗi yêu cầu luyện giới hạn 2 MiB tính cả multipart. Lịch sử tải tóm tắt trước, rồi tải chi tiết phát âm của báo cáo đang mở để tránh gom nhiều kết quả vào một phản hồi. Sau khi triển khai, thử nộp một bản thu, chờ báo cáo, bấm nghe một từ và tạo giọng mẫu rồi gửi một lượt đọc lại.
 
 ## Google OAuth
 

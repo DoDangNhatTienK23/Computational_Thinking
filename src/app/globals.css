@@ -6717,16 +6717,42 @@ svg {
 .activity-list a {
   margin-left: auto;
 }
-.pronunciation-review { max-width: 74ch; }
+.pronunciation-review { container-type: inline-size; }
+
+.pronunciation-layout {
+  display: grid;
+  align-items: start;
+  gap: 1rem 1.5rem;
+  margin: .6rem 0;
+}
+
+.pronunciation-transcript { min-width: 0; overflow-wrap: anywhere; }
+
+.pronunciation-key {
+  padding: .9rem 1rem;
+  border: 1px solid light-dark(#d3ded8, #3e4d46);
+  border-radius: .6rem;
+  font-size: .875rem;
+}
+
+.pronunciation-key h4 { font-size: inherit; font-weight: 700; }
 
 .pronunciation-legend {
-  display: flex;
-  flex-wrap: wrap;
-  gap: .4rem;
+  display: grid;
+  gap: .45rem 1rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
   list-style: none;
   margin: .6rem 0;
   padding: 0;
-  font-size: .82rem;
+}
+
+.pronunciation-legend li { display: flex; align-items: center; gap: .55rem; }
+.pronunciation-legend .pronunciation-swatch { flex: 0 0 1.15rem; height: .85rem; }
+
+@container (min-width: 40rem) {
+  .pronunciation-layout {
+    grid-template-columns: minmax(0, 1fr) 11rem;
+  }
 }
 
 .pronunciation-text { margin-block: .45rem; line-height: 1.9; }

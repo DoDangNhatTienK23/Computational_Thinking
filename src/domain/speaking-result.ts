@@ -12,6 +12,7 @@ export const speakingCriterionKeys = {
 export type SpeakingCriterionId = keyof typeof speakingCriterionKeys;
 
 export interface SpeakingSegment { id: number; startSeconds: number; endSeconds: number; text: string }
+export type SpeakingPronunciationSegment = SpeakingSegment & { words: PronunciationWord[] };
 export type PronunciationStatus = "clear" | "review" | "focus" | "unscored";
 export interface PronunciationSyllable {
   ipa: string;
@@ -103,7 +104,7 @@ export function pronunciationWords(value: unknown): PronunciationWord[] {
   });
 }
 
-export function speakingPronunciation(result: unknown) {
+export function speakingPronunciation(result: unknown): SpeakingPronunciationSegment[] {
   const root = record(result);
   const detail = record(root?.pronunciationDetail);
   const words = pronunciationWords(detail?.words);
@@ -111,6 +112,42 @@ export function speakingPronunciation(result: unknown) {
   return segments.map((part) => ({
     ...part, words: words.filter((word) => word.segmentId === part.id && part.text.slice(word.startChar, word.endChar) === word.text)
       .sort((a, b) => a.startChar - b.startChar),
+  }));
+}
+
+export function speakingSentenceRanges(text: string) {
+  const line = text.replace(/[\r\n]/g, " ");
+  if (typeof Intl.Segmenter !== "function") return [{ text: line, start: 0 }];
+  const segmenter = new Intl.Segmenter("en", { granularity: "sentence" });
+  const sentences: { text: string; start: number }[] = [];
+  for (const { segment, index } of segmenter.segment(line)) {
+    const previous = sentences.at(-1);
+    if (previous && /\b(?:Mr|Mrs|Ms|Dr|Prof|e\.g|i\.e)\.\s+$/i.test(previous.text)) {
+      previous.text += segment;
+    } else {
+      sentences.push({ text: segment, start: index });
+    }
+  }
+  return sentences;
+}
+
+/** Paragraph boundaries are for display. Word IDs and segment IDs still point to the recording. */
+export function speakingPronunciationSentences(segments: SpeakingPronunciationSegment[]) {
+  let transcript = "";
+  const words: PronunciationWord[] = [];
+  for (const segment of segments) {
+    if (transcript) transcript += " ";
+    const offset = transcript.length;
+    transcript += segment.text;
+    for (const word of segment.words) {
+      words.push({ ...word, startChar: offset + word.startChar, endChar: offset + word.endChar });
+    }
+  }
+
+  return speakingSentenceRanges(transcript).map(({ text, start }) => ({
+    text,
+    words: words.filter((word) => word.startChar >= start && word.endChar <= start + text.length)
+      .map((word) => ({ ...word, startChar: word.startChar - start, endChar: word.endChar - start })),
   }));
 }
 

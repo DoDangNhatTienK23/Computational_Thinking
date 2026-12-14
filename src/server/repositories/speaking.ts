@@ -62,10 +62,12 @@ export async function createAttempt(pool: Connectable, userId: string, input: Ne
   });
 }
 
-/** Các lượt nộp của học viên, mới nhất trước. Không kèm dữ liệu âm thanh. */
+/** Tóm tắt các lượt nộp của học viên. Kết quả căn chỉnh chỉ tải theo từng bản ghi. */
 export async function listAttempts(db: Queryable, userId: string): Promise<SpeakingAttemptView[]> {
   const { rows } = await db.query(
-    `SELECT ${COLUMNS} FROM speaking_attempts WHERE user_id = $1 ORDER BY created_at DESC, id LIMIT ${HISTORY_LIMIT}`,
+    `SELECT id, prompt_code, part, status, audio_seconds, transcript, overall_band, error_code, created_at,
+            result_json - 'pronunciationDetail' - 'segments' - 'transcript' AS result_json
+       FROM speaking_attempts WHERE user_id = $1 ORDER BY created_at DESC, id LIMIT ${HISTORY_LIMIT}`,
     [userId],
   );
   return rows.map(view);
