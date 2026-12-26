@@ -1,1 +1,2 @@
-https://youtu.be/TFYdqX4iB8w
+Video demo: https://youtu.be/TFYdqX4iB8w
+Live web app: https://bandcraft-sigma.vercel.app
